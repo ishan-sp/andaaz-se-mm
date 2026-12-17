@@ -1,6 +1,27 @@
 """Transcribe output to words, and words to time windows and frame names."""
 from .contracts import Word
 
+LANGUAGES = {"hi-IN", "en-IN", "ta-IN", "te-IN", "bn-IN", "mr-IN", "gu-IN", "kn-IN", "ml-IN", "pa-IN"}
+
+
+def job_params(job: str, bucket: str, sub: str, recipe_id: str, languages: list[str]) -> dict:
+    """Arguments for Transcribe start_transcription_job."""
+    if not 1 <= len(languages) <= 5 or set(languages) - LANGUAGES:
+        raise ValueError("choose 1 to 5 supported languages")
+    prefix = f"work/{sub}/{recipe_id}"
+    params = {
+        "TranscriptionJobName": job,
+        "Media": {"MediaFileUri": f"s3://{bucket}/{prefix}/audio.flac"},
+        "OutputBucketName": bucket,
+        "OutputKey": f"{prefix}/transcript.json",
+        "Settings": {"ShowSpeakerLabels": True, "MaxSpeakerLabels": 4},
+    }
+    if len(languages) == 1:  # identification needs at least two options
+        params["LanguageCode"] = languages[0]
+    else:
+        params.update(IdentifyMultipleLanguages=True, LanguageOptions=list(languages))
+    return params
+
 
 def parse_words(doc: dict) -> list[Word]:
     words: list[Word] = []

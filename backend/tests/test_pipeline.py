@@ -62,3 +62,10 @@ def test_frame_reader_clamps_to_the_last_frame():
     frames(99.0)
     frames(-1)
     assert asked == ["000002500.jpg", "000000000.jpg"]
+
+
+def test_narrow_step_spans_are_stretched_to_cover_the_commentary():
+    narrow = Spotted(steps=[StepSpan(id="s2", first_word=9, last_word=9), StepSpan(id="s1", first_word=5, last_word=5)],
+                     cues=[])
+    out = validate_spans(narrow, 12)
+    assert [(s.id, s.first_word, s.last_word) for s in out.steps] == [("s1", 0, 8), ("s2", 9, 11)]
