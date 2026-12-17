@@ -1,0 +1,11 @@
+.claude/
+.env*
+*.mp4
+*.mov
+*.webm
+*.flac
+node_modules/
+.venv/
+__pycache__/
+cdk.out/
+dist/
