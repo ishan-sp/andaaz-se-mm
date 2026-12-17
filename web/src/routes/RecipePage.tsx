@@ -1,25 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { getRecipe, sampleRecipeId } from "../lib/api";
-import type { Quantity, Recipe, Source } from "../lib/types";
-
-const trust: Record<Source, string> = {
-  heard: "Heard",
-  seen: "Seen",
-  confirmed: "Confirmed",
-  unknown: "Unknown",
-};
-
-function amount(quantity: Quantity) {
-  if (quantity.source === "unknown") return "Ask Dadi";
-  const { low, high, unit } = quantity;
-  return `${low === high ? low : `${low}–${high}`} ${unit}`;
-}
-
-function timecode(seconds: number) {
-  return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
-}
+import { AskDadiCard } from "../components/AskDadiCard";
+import { EvidencePlayer } from "../components/EvidencePlayer";
+import type { EvidenceClip, EvidenceControls } from "../components/EvidencePlayer";
+import { IngredientList } from "../components/IngredientList";
+import { StepList } from "../components/StepList";
+import { answerRecipe, getRecipe, RecipeApiError, sampleRecipeId } from "../lib/api";
+import type { AnswerInput, ReadyRecipe } from "../lib/api";
+import type { Recipe } from "../lib/types";
 
 function CookSteps({ recipe, recipePath }: { recipe: Recipe; recipePath: string }) {
   const [index, setIndex] = useState(0);
@@ -57,9 +46,10 @@ function CookSteps({ recipe, recipePath }: { recipe: Recipe; recipePath: string 
 
 export function RecipePage({ cook = false }: { cook?: boolean }) {
   const { id = "" } = useParams();
-  const { state } = useLocation();
   const recipePath = `/recipes/${id}`;
-  const query = useQuery({ queryKey: ["recipe", id], queryFn: () => getRecipe(id) });
+  const queryKey = ["recipe", id];
+  const query = useQuery({ queryKey, queryFn: () => getRecipe(id) });
+  const cache = useQueryClient();
 
   if (query.isPending || query.isFetching && query.isError) {
     return <section className="screen narrow state" role="status"><h1>Loading recipe…</h1></section>;
@@ -103,8 +93,44 @@ export function RecipePage({ cook = false }: { cook?: boolean }) {
     );
   }
 
-  const { recipe } = query.data;
-  if (cook) return <CookSteps key={id} recipe={recipe} recipePath={recipePath} />;
+  if (cook) return <CookSteps key={id} recipe={query.data.recipe} recipePath={recipePath} />;
+
+  async function save(input: AnswerInput) {
+    try {
+      const updated = await answerRecipe(id, input);
+      cache.setQueryData(queryKey, updated);
+    } catch (error) {
+      if (error instanceof RecipeApiError && error.status === 409) {
+        await query.refetch({ throwOnError: true });
+      }
+      throw error;
+    }
+  }
+
+  return <RecipeDetails key={id} data={query.data} recipePath={recipePath} onSave={save} />;
+}
+
+function RecipeDetails({ data, recipePath, onSave }: {
+  data: ReadyRecipe;
+  recipePath: string;
+  onSave: (input: AnswerInput) => Promise<void>;
+}) {
+  const { state } = useLocation();
+  const { recipe, proxyUrl, version } = data;
+  const player = useRef<EvidenceControls>(null);
+  const [feedback, setFeedback] = useState("");
+  const play = proxyUrl ? (clip: EvidenceClip) => player.current?.playClip(clip) : undefined;
+
+  async function save(input: AnswerInput) {
+    setFeedback("");
+    try {
+      await onSave(input);
+      setFeedback("Amount confirmed. The recipe has been updated.");
+    } catch (error) {
+      if (!(error instanceof RecipeApiError) || error.status !== 409) throw error;
+      setFeedback("The recipe changed. Review the refreshed amounts before trying again.");
+    }
+  }
 
   return (
     <article className="screen">
@@ -116,40 +142,28 @@ export function RecipePage({ cook = false }: { cook?: boolean }) {
         {recipe.steps.length > 0 && <Link className="button primary" to={`${recipePath}/cook`}>Cook along</Link>}
       </header>
       {state?.fromRecording && <p className="notice" role="status">Your video was not uploaded. This recipe uses sample data.</p>}
+      <p className="answer-feedback" role="status">{feedback}</p>
       <div className="recipe-layout">
         <section aria-labelledby="ingredients-title">
           <h2 id="ingredients-title">Ingredients</h2>
-          {recipe.ingredients.length > 0 ? (
-            <dl className="ingredients">
-              {recipe.ingredients.map((ingredient) => (
-                <div key={ingredient.cue_id ?? ingredient.name}>
-                  <dt>{ingredient.name}</dt>
-                  <dd><span>{amount(ingredient.quantity)}</span><small>{trust[ingredient.quantity.source]}</small></dd>
-                </div>
-              ))}
-            </dl>
-          ) : <p>No ingredients yet.</p>}
+          <IngredientList ingredients={recipe.ingredients} />
           {recipe.questions.length > 0 && (
-            <aside className="question">
-              <h3>Ask Dadi</h3>
-              <ul>{recipe.questions.map((question) => <li key={question.id}>{question.prompt}</li>)}</ul>
-            </aside>
+            <section className="ask-dadi" aria-labelledby="ask-dadi-title">
+              <h2 id="ask-dadi-title">Ask Dadi</h2>
+              <p className="hint">Sample answers reset when you reload.</p>
+              {recipe.questions.map((question) => (
+                <AskDadiCard key={question.id} question={question} version={version} onSave={save} onPlay={play} />
+              ))}
+            </section>
           )}
         </section>
-        <section aria-labelledby="steps-title">
-          <h2 id="steps-title">Steps</h2>
-          {recipe.steps.length > 0 ? (
-            <ol className="steps">
-              {recipe.steps.map((step) => (
-                <li key={step.id}>
-                  <span className="timecode tabular-nums">{timecode(step.start)}–{timecode(step.end)}</span>
-                  <h3>{step.instruction}</h3>
-                  {step.look_for && <p><strong>Look for:</strong> {step.look_for}</p>}
-                </li>
-              ))}
-            </ol>
-          ) : <p>No cooking steps yet.</p>}
-        </section>
+        <div>
+          <EvidencePlayer key={proxyUrl} ref={player} proxyUrl={proxyUrl} />
+          <section aria-labelledby="steps-title">
+            <h2 id="steps-title">Steps</h2>
+            <StepList steps={recipe.steps} onPlay={play} />
+          </section>
+        </div>
       </div>
     </article>
   );

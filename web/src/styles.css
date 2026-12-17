@@ -308,9 +308,36 @@ legend { font-weight: 700; }
 .ingredients dd { display: grid; text-align: right; }
 .ingredients small { color: var(--muted); }
 
-.question { margin-top: 1rem; }
-.question ul { margin-top: 0.45rem; }
-.question li + li { margin-top: 0.5rem; }
+.trust-badge {
+  display: inline-flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.ask-dadi { margin-top: 1.65rem; }
+.ask-dadi > .hint, .question { margin-top: 0.5rem; }
+.question-text { font-weight: 700; }
+.clip-button {
+  min-height: 44px;
+  color: var(--plum);
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.answer-fields { display: grid; gap: 0.7rem; margin-top: 0.75rem; }
+.answer-amounts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+.quick-units { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.quick-units .button { padding-inline: 0.65rem; font-size: 0.86rem; }
+.quick-units .button[aria-pressed="true"] { background: var(--plum); color: var(--paper); }
+.answer-fields > button { justify-self: start; }
+.answer-feedback:not(:empty) { margin-block: 0.75rem; font-weight: 650; }
+.evidence { margin-bottom: 1.75rem; }
+.evidence h2 { margin-bottom: 0.65rem; }
+.evidence video { width: 100%; background: var(--ink); border-radius: 0.35rem; aspect-ratio: 16 / 9; }
+.evidence-error { margin-top: 0.55rem; }
 
 .steps { counter-reset: recipe-step; }
 .steps li {

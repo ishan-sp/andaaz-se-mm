@@ -78,3 +78,21 @@ test("fixture mode can be turned off without showing sample data as live", async
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Gajar ka halwa (sample data)" })).toHaveCount(0);
 });
+
+test("Ask Dadi confirms an amount and updates the recipe", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/recipes/sample");
+  const card = page.getByRole("form", { name: "How much cardamom did she add here?" });
+  await expect(card.getByRole("button", { name: "Save amount" })).toBeDisabled();
+  await card.getByLabel("Amount", { exact: true }).fill("1");
+  await card.getByLabel("Up to (optional)").fill("2");
+  await card.getByRole("button", { name: "pinch" }).click();
+  await expect(card.getByLabel("Unit", { exact: true })).toHaveValue("pinch");
+  await card.getByRole("button", { name: "Save amount" }).click();
+  await expect(page.getByRole("status")).toContainText("Amount confirmed");
+  const cardamom = page.getByRole("term").filter({ hasText: "cardamom" }).locator("..");
+  await expect(cardamom).toContainText("1–2 pinch");
+  await expect(cardamom).toContainText("Confirmed");
+  await expect(card).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+});
