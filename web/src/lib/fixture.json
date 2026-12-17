@@ -1,0 +1,63 @@
+{
+  "title": "Dadi's Gajar Ka Halwa",
+  "ingredients": [
+    {
+      "name": "Grated carrots",
+      "quantity": { "source": "heard", "low": 2, "high": 2, "unit": "cups" },
+      "cue_id": "carrots"
+    },
+    {
+      "name": "Milk",
+      "quantity": { "source": "seen", "low": 0.5, "high": 1, "unit": "cup" },
+      "cue_id": "milk"
+    },
+    {
+      "name": "Sugar",
+      "quantity": { "source": "confirmed", "low": 2, "high": 2, "unit": "tbsp" },
+      "cue_id": "sugar"
+    },
+    {
+      "name": "Ghee",
+      "quantity": { "source": "unknown", "low": null, "high": null, "unit": null },
+      "cue_id": "ghee"
+    }
+  ],
+  "steps": [
+    {
+      "id": "soften-carrots",
+      "instruction": "Stir the grated carrots in ghee until they soften.",
+      "look_for": "The shreds bend easily when pressed with a spoon.",
+      "start": 2,
+      "end": 14.5,
+      "reference_frame": 13.5,
+      "cue_ids": ["ghee", "carrots"]
+    },
+    {
+      "id": "add-milk",
+      "instruction": "Add milk and stir until most of it has cooked away.",
+      "look_for": "There is little free liquid when you draw the spoon across the pan.",
+      "start": 15,
+      "end": 25,
+      "reference_frame": 24.5,
+      "cue_ids": ["milk"]
+    },
+    {
+      "id": "add-sugar",
+      "instruction": "Stir in the sugar.",
+      "look_for": null,
+      "start": 26,
+      "end": 31,
+      "reference_frame": null,
+      "cue_ids": ["sugar"]
+    }
+  ],
+  "questions": [
+    {
+      "id": "how-much-ghee",
+      "cue_id": "ghee",
+      "prompt": "Dadi said “thoda sa ghee.” How much did she use?",
+      "start": 2,
+      "end": 6
+    }
+  ]
+}
