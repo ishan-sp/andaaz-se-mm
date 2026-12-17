@@ -11,3 +11,4 @@ cdk.out/
 dist/
 *.egg-info/
 .pytest_cache/
+cdk.context.json
