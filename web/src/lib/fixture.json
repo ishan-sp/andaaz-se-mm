@@ -1,0 +1,41 @@
+{
+  "title": "Gajar ka halwa (sample data)",
+  "ingredients": [
+    { "name": "grated carrot", "cue_id": "c1", "quantity": { "source": "heard", "low": 1, "high": 1, "unit": "kg" } },
+    { "name": "ghee", "cue_id": "c2", "quantity": { "source": "seen", "low": 2, "high": 3, "unit": "tbsp" } },
+    { "name": "sugar", "cue_id": "c3", "quantity": { "source": "confirmed", "low": 1, "high": 1, "unit": "katori" } },
+    { "name": "cardamom", "cue_id": "c4", "quantity": { "source": "unknown" } }
+  ],
+  "steps": [
+    {
+      "id": "s1",
+      "instruction": "Cook the grated carrot in ghee on a medium flame, stirring often.",
+      "look_for": "The carrot turns darker and soft, and smells sweet.",
+      "start": 12.0,
+      "end": 31.5,
+      "reference_frame": 30.0,
+      "cue_ids": ["c1", "c2"]
+    },
+    {
+      "id": "s2",
+      "instruction": "Pour in the milk and simmer until it is almost gone.",
+      "look_for": "No pool of milk when you push the carrot to one side.",
+      "start": 44.0,
+      "end": 62.0,
+      "reference_frame": 61.5,
+      "cue_ids": []
+    },
+    {
+      "id": "s3",
+      "instruction": "Add the sugar and cardamom, then cook until the halwa leaves the sides of the pan.",
+      "look_for": "It moves together and shines.",
+      "start": 70.0,
+      "end": 94.0,
+      "reference_frame": 93.0,
+      "cue_ids": ["c3", "c4"]
+    }
+  ],
+  "questions": [
+    { "id": "q1", "cue_id": "c4", "prompt": "How much cardamom did she add here?", "start": 72.0, "end": 78.0 }
+  ]
+}
