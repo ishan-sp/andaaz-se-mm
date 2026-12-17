@@ -1,0 +1,5 @@
+FROM public.ecr.aws/lambda/python:3.12
+# Static ffmpeg and ffprobe: the Lambda base image has no package for them.
+COPY --from=mwader/static-ffmpeg:7.1 /ffmpeg /ffprobe /usr/local/bin/
+COPY src/andaaz/__init__.py src/andaaz/media.py src/andaaz/media_handler.py ${LAMBDA_TASK_ROOT}/andaaz/
+CMD ["andaaz.media_handler.handler"]
