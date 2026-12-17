@@ -21,6 +21,16 @@ cd backend
 
 `FAST_MODEL` overrides the model used by the AWS test (default `in.anthropic.claude-haiku-4-5-20251001-v1:0`).
 
+## Infrastructure
+
+Needs Docker running and the backend virtual environment on your `PATH`.
+
+```bash
+backend/.venv/Scripts/python -m pip install -r infra/requirements.txt
+source backend/.venv/Scripts/activate
+cd infra && pytest && npx aws-cdk@2 deploy andaaz
+```
+
 ## AI tools used
 
 Claude Code, with third-party agent skills.
