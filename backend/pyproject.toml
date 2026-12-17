@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest==9.2.0"]
+dev = ["pytest==9.2.0", "moto[s3,dynamodb]==5.2.7"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

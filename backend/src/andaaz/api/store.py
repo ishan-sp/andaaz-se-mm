@@ -1,0 +1,125 @@
+"""DynamoDB storage for recipes and per-user processing limits."""
+
+from datetime import UTC, datetime
+
+from boto3.dynamodb.conditions import Key
+
+
+class Conflict(Exception):
+    """The recipe changed or cannot be edited in its current state."""
+
+
+class DailyLimit(Exception):
+    """The user has already reserved five runs today."""
+
+
+def recipe_key(sub: str, recipe_id: str) -> dict:
+    return {"PK": f"USER#{sub}", "SK": f"RECIPE#{recipe_id}"}
+
+
+class RecipeStore:
+    def __init__(self, table):
+        self.table = table
+        self.client = table.meta.client
+
+    def create(self, sub: str, recipe_id: str, title: str, languages: list[str]) -> None:
+        self.table.put_item(Item={
+            **recipe_key(sub, recipe_id),
+            "title": title,
+            "languages": languages,
+            "status": "CREATED",
+            "version": 0,
+            "consentedAt": datetime.now(UTC).isoformat(),
+        }, ConditionExpression="attribute_not_exists(PK)")
+
+    def get(self, sub: str, recipe_id: str) -> dict | None:
+        return self.table.get_item(Key=recipe_key(sub, recipe_id), ConsistentRead=True).get("Item")
+
+    def list(self, sub: str):
+        pages = self.client.get_paginator("query").paginate(
+            TableName=self.table.name,
+            KeyConditionExpression=Key("PK").eq(f"USER#{sub}") & Key("SK").begins_with("RECIPE#"),
+        )
+        for page in pages:
+            yield from page.get("Items", [])
+
+    def reserve_run(self, sub: str, recipe_id: str, day: str, attempt: str) -> None:
+        quota_key = {"PK": f"USER#{sub}", "SK": f"RUNS#{day}"}
+        try:
+            self.client.transact_write_items(TransactItems=[
+                {"Update": {
+                    "TableName": self.table.name,
+                    "Key": recipe_key(sub, recipe_id),
+                    "ConditionExpression": "#status IN (:created, :failed) AND attribute_not_exists(deleting)",
+                    "UpdateExpression": "SET #status = :processing, attempt = :attempt, startPending = :pending",
+                    "ExpressionAttributeNames": {"#status": "status"},
+                    "ExpressionAttributeValues": {
+                        ":created": "CREATED", ":failed": "FAILED", ":processing": "PROCESSING",
+                        ":attempt": attempt, ":pending": True,
+                    },
+                }},
+                {"Update": {
+                    "TableName": self.table.name,
+                    "Key": quota_key,
+                    "ConditionExpression": "attribute_not_exists(runs) OR runs < :limit",
+                    "UpdateExpression": "ADD runs :one",
+                    "ExpressionAttributeValues": {":limit": 5, ":one": 1},
+                }},
+            ])
+        except self.client.exceptions.TransactionCanceledException as exc:
+            reasons = exc.response.get("CancellationReasons", [])
+            if reasons and any(reason["Code"] not in ("None", "ConditionalCheckFailed", "TransactionConflict")
+                               for reason in reasons):
+                raise
+            item = self.get(sub, recipe_id)
+            if not item or item.get("deleting") or item["status"] not in ("CREATED", "FAILED"):
+                raise Conflict from exc
+            quota = self.table.get_item(Key=quota_key, ConsistentRead=True).get("Item", {})
+            if quota.get("runs", 0) >= 5:
+                raise DailyLimit from exc
+            raise Conflict from exc
+
+    def finish_start(self, sub: str, recipe_id: str, attempt: str, *, failed: bool = False) -> None:
+        values = {":attempt": attempt, ":processing": "PROCESSING"}
+        update = "REMOVE startPending"
+        if failed:
+            update = "SET #status = :failed REMOVE startPending"
+            values[":failed"] = "FAILED"
+        try:
+            self.table.update_item(
+                Key=recipe_key(sub, recipe_id),
+                ConditionExpression="#status = :processing AND attempt = :attempt AND attribute_exists(startPending)",
+                UpdateExpression=update,
+                ExpressionAttributeNames={"#status": "status"},
+                ExpressionAttributeValues=values,
+            )
+        except self.client.exceptions.ConditionalCheckFailedException:
+            # Another request acknowledged the same start, or the workflow already advanced.
+            return
+
+    def save_answer(self, sub: str, recipe_id: str, version: int, recipe_json: str) -> None:
+        self._conditional_update(
+            sub, recipe_id,
+            ConditionExpression="#status = :ready AND version = :version AND attribute_not_exists(deleting)",
+            UpdateExpression="SET recipe = :recipe, version = version + :one",
+            ExpressionAttributeNames={"#status": "status"},
+            ExpressionAttributeValues={":ready": "READY", ":version": version, ":recipe": recipe_json, ":one": 1},
+        )
+
+    def begin_delete(self, sub: str, recipe_id: str) -> None:
+        self._conditional_update(
+            sub, recipe_id,
+            ConditionExpression="attribute_exists(PK) AND #status <> :processing",
+            UpdateExpression="SET deleting = :yes",
+            ExpressionAttributeNames={"#status": "status"},
+            ExpressionAttributeValues={":processing": "PROCESSING", ":yes": True},
+        )
+
+    def delete(self, sub: str, recipe_id: str) -> None:
+        self.table.delete_item(Key=recipe_key(sub, recipe_id))
+
+    def _conditional_update(self, sub: str, recipe_id: str, **kwargs) -> None:
+        try:
+            self.table.update_item(Key=recipe_key(sub, recipe_id), **kwargs)
+        except self.client.exceptions.ConditionalCheckFailedException as exc:
+            raise Conflict from exc
