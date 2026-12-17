@@ -75,13 +75,13 @@ AgentCore Runtime (Strands):
 
 | Agent | Model (inference profile) | Input | Output | Guardrail |
 |---|---|---|---|---|
-| CueSpotter | `in.anthropic.claude-haiku-5-5` | numbered transcript words | steps and cues as **word index ranges** | Never emits times; code maps index to time, so it cannot invent one |
-| GestureReader | `global.anthropic.claude-sonnet-5-5` | cue text, frames, her measures; tool `look_at_frames` | range, unit, confidence, frame times | Low confidence becomes a question; max 3 tool calls |
-| Composer | `global.anthropic.claude-sonnet-5-5` | cues and estimates | recipe | May use only supplied evidence |
+| CueSpotter | `in.anthropic.claude-haiku-4-5-20251001-v1:0` | numbered transcript words | steps and cues as **word index ranges** | Never emits times; code maps index to time, so it cannot invent one |
+| GestureReader | `global.anthropic.claude-sonnet-4-6` | cue text, frames, her measures; tool `look_at_frames` | range, unit, confidence, frame times | Low confidence becomes a question; max 2 extra looks |
+| Composer | `global.anthropic.claude-sonnet-4-6` | cues and estimates | recipe | May use only supplied evidence |
 | Verifier | code first, then Haiku | recipe and evidence | list of violations | At most 2 revisions, then offending numbers become Unknown |
 | CookCoach (P1) | Sonnet | learner photo, reference frame, cue text | ready / not yet / cannot tell | Never declares food safe to eat |
 
-Model IDs are configuration. Sonnet 5.5 is only offered to Mumbai through the **global** profile, so frames may be processed outside India. The consent screen says so. Haiku 5.5 has an India profile.
+Model IDs are configuration. Sonnet 4.6 is used through the **global** profile, so frames may be processed outside India. The consent screen says so. Haiku 4.5 uses the India profile. The 5.5 models are not available to this account.
 
 ### The hard part: lining up words and hands
 

@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from strands import Agent
 from strands.models import BedrockModel
 
-MODEL = os.environ.get("FAST_MODEL", "in.anthropic.claude-haiku-5-5")
+MODEL = os.environ.get("FAST_MODEL", "in.anthropic.claude-haiku-4-5-20251001-v1:0")
 
 
 class Reply(BaseModel):

@@ -19,7 +19,7 @@ cd backend
 .venv/Scripts/python -m pytest -m aws   # calls Bedrock, costs money
 ```
 
-`FAST_MODEL` overrides the model used by the AWS test (default `in.anthropic.claude-haiku-5-5`).
+`FAST_MODEL` overrides the model used by the AWS test (default `in.anthropic.claude-haiku-4-5-20251001-v1:0`).
 
 ## AI tools used
 
