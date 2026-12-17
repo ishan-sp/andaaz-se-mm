@@ -1,4 +1,5 @@
 import json
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -50,7 +51,7 @@ def test_parses_a_real_transcribe_response():
     # Recorded from a synthetic (Amazon Polly) Hindi-English clip.
     doc = json.loads((Path(__file__).parent / "fixtures" / "transcribe.json").read_text(encoding="utf-8"))
     words = parse_words(doc)
-    assert len(words) == 27 and words[2].text == "थोड़ा"
+    assert len(words) == 27 and words[2].text == unicodedata.normalize("NFC", "\u0925\u094b\u095c\u093e")
     assert [w.i for w in words] == list(range(27))
     assert all(a.start <= b.start and w.end > w.start for a, b, w in zip(words, words[1:], words))
     assert words[5].text.endswith("।")  # punctuation joined to its word

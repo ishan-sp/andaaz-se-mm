@@ -1,4 +1,6 @@
 """Transcribe output to words, and words to time windows and frame names."""
+import unicodedata
+
 from .contracts import Word
 
 LANGUAGES = {"hi-IN", "en-IN", "ta-IN", "te-IN", "bn-IN", "mr-IN", "gu-IN", "kn-IN", "ml-IN", "pa-IN"}
@@ -27,11 +29,13 @@ def parse_words(doc: dict) -> list[Word]:
     words: list[Word] = []
     for item in doc["results"]["items"]:
         alt = item["alternatives"][0]
+        # Transcribe and keyboards encode letters such as \u095c differently; use one form.
+        text = unicodedata.normalize("NFC", alt["content"])
         if item["type"] == "punctuation":
             if words:
-                words[-1].text += alt["content"]
+                words[-1].text += text
             continue
-        words.append(Word(i=len(words), text=alt["content"], start=float(item["start_time"]),
+        words.append(Word(i=len(words), text=text, start=float(item["start_time"]),
                           end=float(item["end_time"]), confidence=float(alt["confidence"]),
                           language=item.get("language_code")))
     return words
