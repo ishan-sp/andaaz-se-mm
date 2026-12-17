@@ -9,3 +9,5 @@ node_modules/
 __pycache__/
 cdk.out/
 dist/
+*.egg-info/
+.pytest_cache/
