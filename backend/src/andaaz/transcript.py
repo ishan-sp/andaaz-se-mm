@@ -1,0 +1,30 @@
+"""Transcribe output to words, and words to time windows and frame names."""
+from .contracts import Word
+
+
+def parse_words(doc: dict) -> list[Word]:
+    words: list[Word] = []
+    for item in doc["results"]["items"]:
+        alt = item["alternatives"][0]
+        if item["type"] == "punctuation":
+            if words:
+                words[-1].text += alt["content"]
+            continue
+        words.append(Word(i=len(words), text=alt["content"], start=float(item["start_time"]),
+                          end=float(item["end_time"]), confidence=float(alt["confidence"]),
+                          language=item.get("language_code")))
+    return words
+
+
+def window(words: list[Word], first: int, last: int, duration: float) -> tuple[float, float]:
+    # Hands often move after the words, so pad more at the end.
+    return max(0.0, words[first].start - 1.5), min(duration, words[last].end + 3.0)
+
+
+def frame_times(start: float, end: float, n: int = 6) -> list[float]:
+    step = (end - start) / max(n - 1, 1)
+    return sorted({round((start + k * step) * 2) / 2 for k in range(n)})
+
+
+def frame_name(t: float) -> str:
+    return f"{int(round(t * 2)) * 500:09d}.jpg"
