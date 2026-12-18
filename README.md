@@ -40,6 +40,11 @@ flowchart LR
 - Every stage has a cost cap (together $2.50 per video) and saves its result, so a retry does not pay twice. If the
   speech or the video cannot be read, the other half still gives a recipe.
 
+`engine/story.py` turns the result into one document for every screen: ingredients with totals, steps, the moments each
+thing went in, why we believe each amount, open questions and a short film made of cuts over the original. A person can
+jump to any moment, answer or correct anything, undo it, and go back to the original. Corrections are kept as a log on
+top of the engine's timeline, which never changes. When she gives two different amounts, the app asks which is right.
+
 The browser shows four evidence labels: Heard, Seen, Confirmed and Unknown. Cook mode includes a timer and a photo
 comparison, which describes visual similarity and does not assess food safety.
 
@@ -75,6 +80,19 @@ stored video and derived files. The project does not bundle cooking footage.
 Off-camera gestures and ambiguous narration can leave quantities Unknown.
 The Heard label means code read the number from her words. It understands digits and
 Hindi and English number words; amounts in other languages are offered as a question. Test recipes against the source clip.
+
+## Try it on your computer
+
+No AWS account and no cost. You need Python 3.12, Node, ffmpeg, and both sets of packages installed.
+
+```bash
+cd backend
+python -m andaaz.local     # then open http://127.0.0.1:5180/recipes
+```
+
+It runs the real API over a local database and folder, with a practice recipe that contains every kind of doubt we
+handle. Its video is a test pattern with a clock, not a kitchen. Uploads are prepared for real, then stop, because the
+paid models are off. Data stays in `backend/.local/`, which Git ignores.
 
 ## Backend
 

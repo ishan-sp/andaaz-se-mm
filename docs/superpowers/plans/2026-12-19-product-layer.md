@@ -220,3 +220,12 @@ Each item ends with something usable. Tests are offline. Only tests for the part
 ## 11. Cost
 
 **$0.** No deploy and no model calls. When it works locally, one deploy puts it live, and that is asked for separately.
+
+## 12. What was built differently
+
+Items 1 to 7 are built and checked locally. Not deployed.
+
+- **No `--live` flag.** The local app cannot call paid models at all, which is safer than a flag.
+- **Moving an addition:** play or scrub to the moment and press "Use the moment on screen". Dragging the edges of a block on the track is not built, and neither is the hover preview.
+- **Left for the UI redesign:** snapping between Cook steps, staggered lists, sticky section headings, results beside each processing stage ("Found 6 ingredients").
+- **Added:** running timers survive a reload.
