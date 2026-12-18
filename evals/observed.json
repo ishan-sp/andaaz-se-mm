@@ -1,0 +1,10 @@
+{
+  "cues": [
+    {"kind": "doneness", "first_word": 30, "last_word": 35},
+    {"kind": "gesture", "first_word": 48, "last_word": 49},
+    {"kind": "spoken_quantity", "first_word": 46, "last_word": 47},
+    {"kind": "spoken_quantity", "first_word": 56, "last_word": 57}
+  ],
+  "ingredient_sources": ["unknown", "unknown"],
+  "processing_seconds": 59.35
+}

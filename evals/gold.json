@@ -1,0 +1,13 @@
+{
+  "source": "https://www.youtube.com/watch?v=_HfYwMJ8RAw",
+  "creator": "Farheen cooking 4u",
+  "license": "Creative Commons Attribution (as listed on YouTube)",
+  "excerpt_seconds": [58, 86],
+  "cues": [
+    {"kind": "doneness", "first_word": 30, "last_word": 35},
+    {"kind": "gesture", "first_word": 39, "last_word": 40},
+    {"kind": "spoken_quantity", "first_word": 46, "last_word": 47, "amount": 5, "unit": "minutes"},
+    {"kind": "gesture", "first_word": 48, "last_word": 49},
+    {"kind": "spoken_quantity", "first_word": 56, "last_word": 57, "amount": 5, "unit": "minutes"}
+  ]
+}
