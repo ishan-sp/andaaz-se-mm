@@ -45,7 +45,15 @@ thing went in, why we believe each amount, open questions and a short film made 
 jump to any moment, answer or correct anything, undo it, and go back to the original. Corrections are kept as a log on
 top of the engine's timeline, which never changes. When she gives two different amounts, the app asks which is right.
 
-The browser shows four evidence labels: Heard, Seen, Confirmed and Unknown. Cook mode includes a timer and a photo
+One page holds everything, in this order: at a glance, get ready, cook, her way (her own tips, each playable), and what
+to do if something goes wrong. It says so when the video stops before the dish is done, and lists ingredients that were
+laid out but never seen going in. General kitchen help is always labelled as not hers, and never enters a step.
+
+One box finds, answers and fixes: "when does the milk go in?", "can I use butter?", "ghee was 3 tbsp". Code handles the
+common cases for free; a small model reads the rest. It can only suggest edits the app already has, and nothing changes
+until a person accepts it.
+
+The browser shows where each amount comes from: From her, From the video, Confirmed, or Ask her. Cook mode includes a timer and a photo
 comparison, which describes visual similarity and does not assess food safety.
 
 ## Measured smoke run
@@ -61,6 +69,10 @@ One run of the deployed workflow on a 28-second [gajar ka halwa excerpt by Farhe
 | Ingredients that were not there | **1** (an emptied white bowl was read as milk) |
 | Spoken times read exactly | **2/2** |
 | Amounts estimated from the video | carrot 3–4 cups; ghee left Unknown |
+
+A later run of engine 2.1 on this computer, on the same excerpt ($0.16, 43 seconds), found 2/2 additions and nothing that
+was not there. Its estimates were ghee 1–2 tbsp and carrot 0.75–1.25 kg. The carrot range moved a lot between runs, so
+treat estimates as rough. The deployed app does not have this version yet.
 
 The false milk led to a stricter rule: an addition nobody mentions is now left out, and asked about, unless two models
 name it independently. That rule is covered by tests and has not yet been measured on a real run. Amount estimates
@@ -78,7 +90,7 @@ profile may process frames outside India. Deleting a recipe also removes its
 stored video and derived files. The project does not bundle cooking footage.
 
 Off-camera gestures and ambiguous narration can leave quantities Unknown.
-The Heard label means code read the number from her words. It understands digits and
+The From her label means code read the number from her words. It understands digits and
 Hindi and English number words; amounts in other languages are offered as a question. Test recipes against the source clip.
 
 ## Try it on your computer

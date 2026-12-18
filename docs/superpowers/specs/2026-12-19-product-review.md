@@ -1,6 +1,6 @@
 # Product review: give it a video, get everything
 
-Status: proposal, nothing here is built. Evidence comes from the saved run of the 28-second clip and from reading the code.
+Status: sections 5A, 5B and 5C are built and checked locally, not deployed. The evaluation below describes the app before that. Evidence comes from the saved run of the 28-second clip and from reading the code.
 
 ## 1. What the product is
 
