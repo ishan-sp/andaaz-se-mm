@@ -189,6 +189,8 @@ def merge_repeats(items: list[Item]) -> list[Item]:
             if last.group == "silent" and item.group == "matched":
                 last.group, last.quantity, last.conflict = "matched", item.quantity, item.conflict
                 last.polarity, last.ambiguous_with = item.polarity, item.ambiguous_with
+                # The moment that fits her words decides where and how it is measured, not an earlier glimpse.
+                last.start, last.event_ids, item.event_ids = item.start, item.event_ids, last.event_ids
             last.end = max(last.end, item.end)
             last.confidence = max(last.confidence, item.confidence)
             last.event_ids += item.event_ids

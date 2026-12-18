@@ -32,7 +32,7 @@ def dish(title: str) -> str:
             "never as a sign that something was added.") if title else ""
 
 
-def _alike(a: str | None, b: str | None) -> bool:
+def alike(a: str | None, b: str | None) -> bool:
     a, b = canonical(a), canonical(b)
     if a is None or b is None or a == b or set(a.split()) & set(b.split()):
         return True
@@ -55,7 +55,7 @@ def merge(found: list[Event]) -> list[Event]:
     out: list[Event] = []
     for e in sorted(found, key=lambda e: (e.start, e.end, e.kind, e.ingredient or "")):
         same = next((o for o in reversed(out) if o.kind == e.kind and e.start - o.end <= JOIN_S
-                     and _alike(o.ingredient, e.ingredient)), None)
+                     and alike(o.ingredient, e.ingredient)), None)
         if same is None:
             out.append(e.model_copy(deep=True))
             continue
@@ -136,6 +136,6 @@ def observe(frame: Callable[[float], bytes], duration: float, last_frame: float,
         closer = list(pool.map(lambda t: look(close_up(t), "closeup"), (centres + extra)[:MAX_LOOKS]))
 
     for e, again in zip(adds, closer):
-        if again is not None and not any(c.kind == "add" and _alike(c.ingredient, e.ingredient) for c in again):
+        if again is not None and not any(c.kind == "add" and alike(c.ingredient, e.ingredient) for c in again):
             e.confidence = round(e.confidence * 0.6, 3)  # kept, but no longer trusted on its own
     return merge(first + [c for again in closer if again for c in again if c.kind in ("add", "state_change")]), gaps

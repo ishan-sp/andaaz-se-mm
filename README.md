@@ -18,31 +18,49 @@ flowchart LR
     Browser -->|Presigned upload| S3[(Private S3)]
     API --> DynamoDB[(DynamoDB)]
     API --> Workflow[Step Functions]
-    Workflow --> FFmpeg[Prepare on Lambda]
-    FFmpeg --> Transcribe[Amazon Transcribe]
-    Transcribe --> Strands[Strands Agents on Lambda]
-    Strands --> Bedrock[Amazon Bedrock]
-    Strands --> Publish[Publish on Lambda]
+    Workflow --> Prepare[Prepare: ffmpeg on Lambda]
+    Prepare --> Listen[Listen: Transcribe + Claude Haiku]
+    Prepare --> Watch[Watch: Claude Haiku + Titan embeddings]
+    Listen --> Resolve[Resolve: Strands agent on Claude Sonnet]
+    Watch --> Resolve
+    Resolve --> Measure[Measure: Strands agent]
+    Measure --> Compose[Compose, then audit in code]
+    Compose --> Publish[Publish]
     Publish --> DynamoDB
 ```
 
-Transcribe timestamps the commentary. Strands finds cues by word index and
-compares nearby frames. The browser shows four evidence labels: Heard, Seen,
-Confirmed and Unknown. Ask Dadi lets a person fill in an amount that the recording
-does not establish. Cook mode includes a timer and a photo comparison; the
-comparison describes visual similarity and does not assess food safety.
+**The video says what happened. Speech explains it. Models propose, and code decides.**
+
+- The whole video is watched without the words, and the speech is read without the video. Code then matches what
+  she said to what went in.
+- An agent looks again at anything unclear: said but not seen, seen but not said, or two possible moments.
+- Vague amounts are estimated as a range against something visible, such as a spoon or the pan. Otherwise they stay
+  Unknown and become an Ask Dadi question.
+- The writer model places slots, and code fills in amounts and times. A step with a number of its own is refused.
+- Every stage has a cost cap (together $2.50 per video) and saves its result, so a retry does not pay twice. If the
+  speech or the video cannot be read, the other half still gives a recipe.
+
+The browser shows four evidence labels: Heard, Seen, Confirmed and Unknown. Cook mode includes a timer and a photo
+comparison, which describes visual similarity and does not assess food safety.
 
 ## Measured smoke run
 
-On a 28-second [gajar ka halwa excerpt by Farheen cooking 4u][smoke-video]
-(YouTube Creative Commons Attribution; trimmed from 0:58–1:26), the deployed
-workflow completed in **59.35 seconds** and published four steps and one Ask
-Dadi question. Both ingredient quantities were marked Unknown (**2/2**).
-A separate CueSpotter replay matched **4/5** manually labeled word spans
-(**80% recall**). Neither of the two annotated numeric references had a
-comparable structured range, so range coverage is **not measured**.
-These results are from one excerpt, not a multilingual accuracy benchmark.
-Run `python evals/run.py` to reproduce the score from the saved annotations.
+One run of the deployed workflow on a 28-second [gajar ka halwa excerpt by Farheen cooking 4u][smoke-video]
+(YouTube Creative Commons Attribution; trimmed from 0:58–1:26), against labels made by hand before the engine ran:
+
+| | Result |
+|---|---|
+| Time, start to finish | **68 seconds** |
+| Model cost | **$0.16** |
+| Ingredient additions found and named | **2/2** |
+| Ingredients that were not there | **1** (an emptied white bowl was read as milk) |
+| Spoken times read exactly | **2/2** |
+| Amounts estimated from the video | carrot 3–4 cups; ghee left Unknown |
+
+The false milk led to a stricter rule: an addition nobody mentions is now left out, and asked about, unless two models
+name it independently. That rule is covered by tests and has not yet been measured on a real run. Amount estimates
+have not been checked against weighed ingredients. This is one excerpt, not an accuracy benchmark. Run
+`python evals/run.py` to reproduce the score from the saved timeline.
 
 [smoke-video]: https://www.youtube.com/watch?v=_HfYwMJ8RAw
 
@@ -55,8 +73,8 @@ profile may process frames outside India. Deleting a recipe also removes its
 stored video and derived files. The project does not bundle cooking footage.
 
 Off-camera gestures and ambiguous narration can leave quantities Unknown.
-The Heard label checks that a spoken quantity cue exists; it does not establish
-numeric equality across languages. Test recipes against the source clip.
+The Heard label means code read the number from her words. It understands digits and
+Hindi and English number words; amounts in other languages are offered as a question. Test recipes against the source clip.
 
 ## Backend
 

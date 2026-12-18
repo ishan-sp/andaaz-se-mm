@@ -16,11 +16,12 @@ Person A is `ishan-sp`. Ask which person you are helping before writing code, an
 
 | Person A: kitchen to understanding (Tasks 3-6, 11, 12, 16) | Person B: recipe to table (Tasks 7-10, 13-15) |
 |---|---|
-| `infra/`, `evals/`, `backend/src/andaaz/{media,media_handler,transcript}.py`, `agents/{models,cues,gesture}.py` | `web/`, `backend/src/andaaz/api/`, `verify.py`, `agents/{compose,coach}.py`, `runtime.py` |
+| `infra/`, `evals/`, `backend/src/andaaz/engine/`, `{media,media_handler,transcript,workflow,runtime}.py`, `agents/models.py` | `web/`, `backend/src/andaaz/api/`, `agents/coach.py` |
 
-Shared, change together: `backend/src/andaaz/contracts.py`, `web/src/lib/types.ts`, `pipeline.py`.
+Shared, change together: `backend/src/andaaz/contracts.py`, `web/src/lib/types.ts`.
 
-Already written by Person A although it is B's: `verify.py`, `agents/compose.py` (Task 7). B reviews and owns them from here.
+The engine replaced `pipeline.py`, `verify.py` and `agents/{cues,gesture,compose}.py`. Plan: `docs/superpowers/plans/2026-12-19-engine-v2.md`.
+The API and web app should read recipes through `engine/view.py` (`TimelineView`) and change them through `engine/corrections.py`.
 B replaces the placeholder `/health` Lambda in `infra/stack.py` by asking A.
 
 ## Working rules

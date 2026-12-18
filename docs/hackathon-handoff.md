@@ -39,6 +39,8 @@ illustrative correction in preview mode; it does not show a live saved answer.
 
 ## Task status
 
+> The engine rows below describe v1. The [v2 engine](superpowers/plans/2026-12-19-engine-v2.md) replaced it on 19 December; see the README for its measured run.
+
 | Tasks | Status at handoff |
 |---|---|
 | **0–2 · Accounts, spikes, contracts** | Shared contracts, live Bedrock spike, and Transcribe fixture are in place. A real cooking clip also reached Transcribe successfully. Both teammates’ eligibility, student verification, credit request, budget alert, and individual AWS access have not all been verified here. Repo visibility is still pending. |

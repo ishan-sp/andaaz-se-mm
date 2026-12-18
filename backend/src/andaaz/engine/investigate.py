@@ -9,14 +9,16 @@ from ..contracts import Word
 from .contracts import Event, Finding, Item, Mention
 from .corrections import move_to
 from .index import FrameIndex
-from .observe import dish
+from .observe import alike, dish
 from .reconcile import canonical, merge_repeats, number
 from .sheets import contact_sheet, picture
 
 log = logging.getLogger(__name__)
 MAX_CASES, MAX_TOOLS = 16, 5
 SURE, DENIED = 0.6, 0.8
-UNCHECKED = 0.7  # the most an unspoken addition is worth until the stronger model has seen it too
+# An unspoken addition that two models do not agree on. Below 0.6 it is asked about and left out of the recipe.
+DOUBTFUL = 0.55
+UNCHECKED = 0.7  # the same when nobody speaks in the video: kept, and asked about
 STOP = "No more looks. Answer now."
 
 PROMPT = """You settle one open question about a cooking video by looking at it.
@@ -39,7 +41,8 @@ def question(item: Item) -> str | None:
     if item.ambiguous_with:
         return f"Which moment shows {item.name} going in?"
     if item.group == "silent":  # no words back it, so one model's guess is not enough
-        return f"Something that may be {item.name} goes in at {item.start:.1f}-{item.end:.1f}s. What is it, if anything?"
+        # The first guess is not mentioned, because a model asked "is this milk?" tends to agree.
+        return f"Does anything land in the vessel at {item.start:.1f}-{item.end:.1f}s? If so, what is it?"
     return None
 
 
@@ -51,6 +54,7 @@ def _solve(item: Item, words: list[Word], mentions: dict[str, Mention], events: 
            frame: Callable[[float], bytes], last_frame: float, index: FrameIndex | None,
            models, title: str) -> tuple[Finding, list[float]] | None:
     shown: set[float] = set()
+    hidden = item.event_ids if item.group == "silent" else []
     calls = 0
 
     def spent() -> bool:
@@ -91,7 +95,7 @@ def _solve(item: Item, words: list[Word], mentions: dict[str, Mention], events: 
         if spent():
             return STOP
         return "; ".join(f"{e.id} {e.kind} {e.ingredient or e.look} {e.start:.1f}-{e.end:.1f}s" for e in events
-                         if e.start <= to_s and e.end >= from_s)[:2000] or "none"
+                         if e.start <= to_s and e.end >= from_s and e.id not in hidden)[:2000] or "none"
 
     said = "; ".join(f"at {m.start:.1f}s ({m.tense}): {m.quote}" for m in (mentions[i] for i in item.mention_ids))
     options = "; ".join(f"{e.id} {e.start:.1f}-{e.end:.1f}s" for e in events
@@ -131,7 +135,7 @@ def investigate(items: list[Item], words: list[Word], mentions: list[Mention], e
         answers = list(pool.map(run, cases[:MAX_CASES]))
     for item in items:
         if item.group == "silent" and item.name:
-            item.confidence = min(item.confidence, UNCHECKED)
+            item.confidence = min(item.confidence, DOUBTFUL if mentions else UNCHECKED)
     # What was seen comes first, so that something said can then join it under its right name.
     for item, answer in sorted(zip(cases, answers), key=lambda row: row[0].group == "unseen"):
         if answer and any(i is item for i in items):  # an earlier answer may have absorbed this one
@@ -173,7 +177,10 @@ def _apply(items: list[Item], events: list[Event], item: Item, finding: Finding,
     elif item.start <= finding.end and item.end >= finding.start:
         name = canonical(finding.ingredient)
         if name or item.name:
-            item.name, item.confidence = name or item.name, finding.confidence
+            # Both models named it without seeing each other's answer, or it is still only a guess.
+            agreed = bool(name and item.name and alike(name, item.name))
+            item.name, item.confidence = name or item.name, finding.confidence if agreed else min(
+                finding.confidence, item.confidence if item.name else UNCHECKED)
             for e in events:
                 if e.id in item.event_ids:
                     e.ingredient = item.name

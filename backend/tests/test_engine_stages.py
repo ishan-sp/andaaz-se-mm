@@ -6,11 +6,12 @@ import pytest
 from andaaz.contracts import Quantity
 from andaaz.engine import audit, llm, questions, signals, stages
 from andaaz.engine.annotate import annotate, contiguous
-from andaaz.engine.contracts import Event, Item, RawAmount, Rejected, StepSpan
+from andaaz.engine.contracts import Event, Item, Mention, RawAmount, Rejected, StepSpan
 from andaaz.engine.index import FrameIndex
 from andaaz.engine.investigate import investigate
 from andaaz.engine.measure import accept
 from andaaz.engine.observe import merge
+from andaaz.engine.reconcile import reconcile
 from andaaz.engine.sheets import contact_sheet
 from andaaz.engine.view import TimelineView
 from andaaz.transcript import parse_words
@@ -251,6 +252,33 @@ def test_carrot_mistaken_for_meat_is_put_right():
                             [UNSEEN.model_copy(update={"name": "carrot"}), meat], [event])
     assert [(i.name, i.group, i.event_ids) for i in items] == [("carrot", "matched", ["e1"])]
     assert events[0].ingredient == "carrot"
+
+
+@pytest.mark.parametrize("answer,included", [("milk", True), ("white bowl", False), (None, False)])
+def test_an_unspoken_addition_needs_two_independent_answers(answer, included):
+    """From the first cloud run: an emptied white bowl became milk, because the question suggested milk."""
+    asked = []
+
+    def solve(prompt, tools):
+        asked.append(prompt + tools["list_events"](from_s=0, to_s=20))
+        return looks(4, 8, ingredient=answer)(prompt, tools)
+
+    milk = BLANK.model_copy(update={"name": "milk", "confidence": 0.85})
+    event = E1.model_copy(update={"ingredient": "milk"})
+    spoken = Mention(id="m1", kind="doneness", first_word=0, last_word=0, start=0, end=1, quote="x")
+    items, *_ = investigate([milk], [], [spoken], [event], lambda t: jpeg(), 30, FrameIndex([4.0], [[1, 0, 0.5]]),
+                            FakeModels(finding=solve))
+    assert "milk" not in asked[0] and items[0].included is included
+
+
+def test_a_glimpse_of_the_bowls_does_not_move_the_real_addition():
+    """From the first cloud run: pointing at the ghee at 0 s hid the spoonful at 8 s."""
+    glimpse = Event(id="e1", kind="add", start=0, end=0.5, ingredient="ghee", confidence=0.85)
+    real = Event(id="e2", kind="add", start=8, end=8.5, ingredient="ghee", confidence=0.98)
+    said = Mention(id="m1", kind="ingredient", first_word=0, last_word=0, start=8.3, end=8.5, quote="ghee",
+                   ingredient="ghee", tense="upcoming")
+    [item] = reconcile([said], [glimpse, real])
+    assert item.start == 8 and item.event_ids == ["e2", "e1"]
 
 
 def test_pointing_at_bowls_is_not_an_addition():
