@@ -90,6 +90,10 @@ function Choices({ question, saving, onAnswer, onPlay }: {
           <input value={name} maxLength={80} autoComplete="off" onChange={(event) => setName(event.target.value)} /></label>
         <button className="button primary" type="submit" disabled={!name.trim() || saving}>
           {name.trim() ? `It was ${name.trim()}` : "Save name"}</button>
+        {question.options.map((o) => ( // stood ready on the counter, and never seen going in
+          <button key={o.value} className="button secondary" type="button" disabled={saving}
+            onClick={() => void onAnswer({ choice: o.value })}>It was {o.label}</button>
+        ))}
         <button className="button secondary" type="button" disabled={saving} onClick={() => void onAnswer({ choice: "nothing" })}>
           Nothing went in</button>
       </form>

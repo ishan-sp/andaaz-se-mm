@@ -53,6 +53,7 @@ describe("amounts", () => {
     expect(showAmount({ low: 3, high: 4, unit: "cup" }, 0.5)).toBe("1½–2 cup");
     expect(showTotal({ amounts: [{ low: 2, high: 2, unit: "tbsp" }], unknown: 1 })).toBe("2 tbsp + 1 not known");
     expect(shoppingList(story, 2)).toContain("ghee: 6 tbsp");
+    expect(shoppingList(story)).toContain("Also laid out, amount not known: khoya"); // or someone shops without it
   });
 });
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { showAmount, timecode } from "../lib/story";
+import { amountOf, showAmount, timecode } from "../lib/story";
 import type { Addition, Change, Story } from "../lib/story";
 import { AmountForm } from "./AmountForm";
 import { Player } from "./Player";
@@ -54,25 +54,28 @@ export function MomentSheet({ story, addition, from, notice, saving, onChange, o
   const player = useRef<PlayerControls>(null);
   const [name, setName] = useState(addition.name ?? "");
   const item_id = addition.id;
-  const others = story.additions.filter((a) => a.id !== item_id && a.name);
-  const [other, setOther] = useState("");
+  const [wrong, setWrong] = useState<"name" | "time">();
+  const twin = story.additions.find((a) => a.id !== item_id && a.name && a.name === addition.name);
   const correct = (correction: Omit<Extract<Change, { action: "correct" }>["correction"], "item_id">) =>
     onChange({ action: "correct", correction: { item_id, ...correction } });
 
   return (
     <Sheet title={addition.name ?? "Unknown ingredient"} from={from} notice={notice} onClose={onClose}>
       <div className="row">
-        <strong>{addition.amount ? showAmount(addition.amount) : "Amount not known"}</strong>
+        <strong>{addition.amount ? amountOf(addition) : "Amount not known yet"}</strong>
         {addition.millilitres && <span className="quiet">about {showAmount(addition.millilitres)} in her measure</span>}
         <TrustBadge source={addition.source} />
         {addition.optional && <span className="chip">Optional</span>}
       </div>
+      {!story.read_only && <AmountForm start={addition.amount} saving={saving}
+        onSave={(a) => correct({ op: "set_amount", ...a })} />}
       {story.media.video && <Player ref={player} story={story} onExpired={onExpired} mini />}
       <div className="row">
         {story.media.video && addition.moments.map((m, n) => (
           <button key={m.id} type="button" className="chip" onClick={() => player.current?.playClip(m.start, m.end)}>
-            ▶ {addition.moments.length > 1 ? `Pour ${n + 1}` : "Watch it go in"} · {timecode(m.start)}</button>
+            ▶ {addition.moments.length > 1 ? `Part ${n + 1}` : "Watch it go in"} · {timecode(m.start)}–{timecode(m.end)}</button>
         ))}
+        {addition.moments.length === 1 && addition.pours > 1 && <span className="quiet">Added in {addition.pours} parts</span>}
       </div>
       <section className="block" aria-label="Why we believe this">
         <p>{addition.why}</p>
@@ -89,67 +92,59 @@ export function MomentSheet({ story, addition, from, notice, saving, onChange, o
         {addition.typical && <p className="quiet">Recipes like this usually use {showAmount(addition.typical)}. That is not from this video.</p>}
       </section>
       {story.read_only ? <p className="quiet">{story.read_only}</p> : (
-        <section aria-label="Change this">
-          <details open={!addition.amount}>
-            <summary>{addition.amount ? "Change the amount" : "Add the amount"}</summary>
-            <AmountForm start={addition.amount} saving={saving}
-              onSave={(a) => correct({ op: "set_amount", ...a })} />
-          </details>
+        <section className="block" aria-label="Change this">
+          {twin && (
+            <button type="button" className="button secondary" disabled={saving} onClick={async () => {
+              if (await onChange({ action: "correct", correction: { op: "merge", item_id: twin.id, other_id: item_id } })) onClose();
+            }}>Same {addition.name} as at {timecode(twin.start)}? Count it once</button>
+          )}
           <details>
-            <summary>It is something else</summary>
-            <form className="block" onSubmit={(event) => {
-              event.preventDefault();
-              if (name.trim() && !saving) void correct({ op: "rename", name: name.trim() });
-            }}>
-              <label className="field"><span>Ingredient</span>
-                <input value={name} maxLength={80} onChange={(event) => setName(event.target.value)} /></label>
-              <button className="button primary" type="submit" disabled={saving || !name.trim() || name.trim() === addition.name}>Rename</button>
-            </form>
+            <summary>Something’s wrong</summary>
+            <div className="block">
+              <div className="row" role="group" aria-label="What is wrong?">
+                <button type="button" className="chip" aria-pressed={wrong === "name"} onClick={() => setWrong("name")}>Different ingredient</button>
+                {story.media.video && <button type="button" className="chip" aria-pressed={wrong === "time"}
+                  onClick={() => setWrong("time")}>Different time</button>}
+                <button type="button" className="chip" disabled={saving}
+                  onClick={async () => { if (await correct({ op: "reject" })) onClose(); }}>Didn’t happen</button>
+              </div>
+              {wrong === "name" && (
+                <form className="row" onSubmit={(event) => {
+                  event.preventDefault();
+                  if (name.trim() && !saving) void correct({ op: "rename", name: name.trim() });
+                }}>
+                  <label className="field"><span>What was it?</span>
+                    <input value={name} maxLength={80} onChange={(event) => setName(event.target.value)} /></label>
+                  <button className="button primary" type="submit" disabled={saving || !name.trim() || name.trim() === addition.name}>Save name</button>
+                </form>
+              )}
+              {wrong === "time" && (
+                <>
+                  <p className="quiet">Move the video above to where it goes in, then press the button.</p>
+                  <button type="button" className="button primary" disabled={saving} onClick={() => {
+                    const start = Math.min(player.current!.now(), story.duration);
+                    void correct({ op: "retime", start, end: Math.min(start + 2, story.duration) });
+                  }}>Use the moment on screen</button>
+                </>
+              )}
+            </div>
           </details>
-          {story.media.video && (
-            <details>
-              <summary>It went in at another moment</summary>
-              <div className="block">
-                <p className="quiet">Move the video above to where it goes in, then press the button.</p>
-                <button type="button" className="button primary" disabled={saving} onClick={() => {
-                  const start = Math.min(player.current!.now(), story.duration);
-                  void correct({ op: "retime", start, end: Math.min(start + 2, story.duration) });
-                }}>Use the moment on screen</button>
-              </div>
-            </details>
-          )}
-          {others.length > 0 && (
-            <details>
-              <summary>It is the same as another addition</summary>
-              <div className="block">
-                <label className="field"><span>Join it with</span>
-                  <select value={other} onChange={(event) => setOther(event.target.value)}>
-                    <option value="">Choose one</option>
-                    {others.map((a) => <option key={a.id} value={a.id}>{a.name} at {timecode(a.start)}</option>)}
-                  </select></label>
-                <button type="button" className="button primary" disabled={!other || saving} onClick={async () => {
-                  if (await onChange({ action: "correct", correction: { op: "merge", item_id: other, other_id: item_id } })) onClose();
-                }}>Join them</button>
-              </div>
-            </details>
-          )}
-          <button type="button" className="button secondary" disabled={saving}
-            onClick={async () => { if (await correct({ op: "reject" })) onClose(); }}>This was not added</button>
         </section>
       )}
     </Sheet>
   );
 }
 
-export function AddSheet({ story, at, notice, saving, onChange, onClose }: {
+export function AddSheet({ story, at, suggested, notice, saving, onChange, onClose }: {
   story: Story;
   at: number;
+  suggested: string;
   notice?: ReactNode;
   saving: boolean;
   onChange: (change: Change) => Promise<boolean>;
   onClose: () => void;
 }) {
-  const [name, setName] = useState("");
+  const [name, setName] = useState(suggested);
   return (
     <Sheet title="Add something we missed" notice={notice} onClose={onClose}>
       <form className="block" onSubmit={async (event) => {

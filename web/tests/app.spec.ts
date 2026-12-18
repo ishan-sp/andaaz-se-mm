@@ -96,6 +96,11 @@ test("the sample shows evidence and search, but cannot be changed", async ({ pag
   await page.goto("/recipes/sample");
   await page.getByRole("searchbox").fill("doodh");
   await expect(page.locator(".line:not(.dim)")).toHaveCount(1);
+  for (const heading of ["Get ready", "Cook", "Her way", "If something goes wrong"]) {
+    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+  }
+  await expect(page.getByText("This isn’t the whole dish.")).toBeVisible();
+  await expect(page.getByText("Kitchen help, not from her")).toBeVisible();
   await page.getByRole("button", { name: "2 tbsp ghee" }).press("Enter");
   const sheet = page.getByRole("dialog", { name: "ghee" });
   await expect(sheet).toContainText("do chammach ghee");
@@ -130,7 +135,6 @@ async function stage(page: Page, edit: (body: { version: number; key: string }, 
 async function changeGhee(page: Page) {
   await page.getByRole("button", { name: "2 tbsp ghee" }).click();
   const sheet = page.getByRole("dialog", { name: "ghee" });
-  await sheet.getByText("Change the amount").click();
   await sheet.getByLabel("Amount").fill("2 1/2");
   await sheet.getByRole("button", { name: "Save 2½ tbsp" }).click();
   return sheet;
@@ -163,4 +167,21 @@ test("a change made elsewhere shows the latest recipe and offers the edit again"
   await sheet.getByRole("button", { name: "Try again" }).click();
   await expect(sheet.getByRole("status")).toContainText("Saved");
   expect(versions).toEqual([sample.version, 7]);
+});
+
+test("the box proposes a fix, and only a tap applies it", async ({ page }) => {
+  const sent: object[] = [];
+  const change = { op: "set_amount", item_id: "i1", low: 3, high: 3, unit: "tbsp" };
+  await stage(page, (body) => { sent.push(body); return { status: 200, json: { ...sample, read_only: null, version: 1 } }; });
+  await page.route("**/ask", (route) => route.fulfill({
+    json: { kind: "change", text: "ghee: 3 tbsp", source: "recipe", moments: [], change },
+  }));
+  await page.getByRole("searchbox").fill("ghee was 3 tbsp");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Save this change? ghee: 3 tbsp")).toBeVisible();
+  expect(sent).toHaveLength(0);
+  await page.getByRole("button", { name: "Yes, save it" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  expect(sent).toMatchObject([{ action: "correct", correction: change }]);
+  await expect(page.getByRole("searchbox")).toHaveValue("");
 });

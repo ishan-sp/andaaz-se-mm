@@ -396,6 +396,23 @@ legend { font-weight: 700; }
   .button { transition: none; }
 }
 
+.glance { margin-top: 0.75rem; }
+.notice.warn { border-left: 5px solid #d9772b; }
+.one-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.6rem; align-items: end; }
+.reply { padding: 1rem; border: 1px solid var(--line); border-radius: 0.35rem; background: var(--field); }
+.origin { font-size: 0.85rem; font-weight: 700; }
+.origin.recipe { color: #35693a; }
+.origin.kitchen { color: #7c3a0d; }
+.ask-banner {
+  display: flex; justify-content: space-between; align-items: center; gap: 1rem; width: 100%; min-height: 44px;
+  padding: 0.8rem 1rem; text-align: left; background: var(--lilac); border-radius: 0.35rem; cursor: pointer;
+}
+.ask-banner span:last-child { flex: none; font-weight: 700; }
+.waiting { display: grid; grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.waiting > :only-child { grid-column: 1 / -1; }
+.waiting img { width: 100%; border-radius: 0.35rem; }
+.tip { gap: 0.4rem; border-top: 1px solid var(--line); padding-top: 0.75rem; }
+
 /* --- recipe: basic layout only, until the redesign ----------------------------- */
 
 .recipe { display: flex; flex-direction: column; gap: 2rem; margin-top: 1rem; }
@@ -435,6 +452,7 @@ button.chip:hover, button.chip[aria-pressed="true"] { background: var(--lilac); 
 .lines { display: grid; }
 .line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.2rem 0.75rem; border-top: 1px solid var(--line); padding-block: 0.6rem; }
 .line.dim { opacity: 0.35; }
+.line .total { align-self: start; min-height: 44px; }
 .line h3::first-letter { text-transform: uppercase; }
 .line .total { text-align: right; font-weight: 700; }
 .line .row { grid-column: 1 / -1; }

@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { KeyboardEvent, Ref } from "react";
-import { captionsAt, filmStep, inThePan, lineAt, nextPour, pours, previousPour, showAmount, stepAt, timecode } from "../lib/story";
+import { captionsAt, filmStep, inThePan, lineAt, nextPour, amountOf, pours, previousPour, stepAt, timecode } from "../lib/story";
 import type { Addition, Cut, Story } from "../lib/story";
 
 export interface PlayerControls {
@@ -167,7 +167,7 @@ export function Player({ ref, story, onExpired, onOpen, mini = false, scale = 1 
         ) : <p className="stage-note">{story.read_only ?? "No source video is available for this recipe."}</p>}
         <div className="overlay">
           {captionsAt(story, t).map((a) => (
-            <span key={a.id}>{a.amount ? `${showAmount(a.amount, scale)} ${a.name}` : `${a.name}: amount not known`}</span>
+            <span key={a.id}>{a.amount ? `${amountOf(a, scale)} ${a.name}` : `${a.name}: amount not known`}</span>
           ))}
         </div>
       </div>

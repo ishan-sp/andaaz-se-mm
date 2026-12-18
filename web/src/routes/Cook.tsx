@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { PhotoCoach } from "../components/CookTools";
 import { Player } from "../components/Player";
+import { StepNotes } from "../components/StepNotes";
 import type { PlayerControls } from "../components/Player";
 import { fixtureEnabled, localApi } from "../lib/api";
-import { showAmount, timecode } from "../lib/story";
+import { amountOf, timecode } from "../lib/story";
 import type { Story } from "../lib/story";
 
 interface Timer { id: number; label: string; ends: number }
@@ -101,10 +102,10 @@ export function Cook({ id, story, onExpired }: { id: string; story: Story; onExp
           <p className="step-counter tabular-nums">Step {index + 1} of {count}</p>
           <h1 ref={heading} tabIndex={-1} className="cook-text">{step.pieces.map((p) => {
             const a = p.addition && story.additions.find((x) => x.id === p.addition);
-            return a && a.amount && scale !== 1 ? `${showAmount(a.amount, scale)} ${a.name}` : p.text;
+            return a && a.amount && scale !== 1 ? `${amountOf(a, scale)} ${a.name}` : p.text;
           }).join("")}</h1>
           {scale !== 1 && step.timers.length > 0 && <p className="quiet">Times are for the original amount. Go by how it looks.</p>}
-          {step.look_for && <p><strong>Look for:</strong> {step.look_for}</p>}
+          <StepNotes story={story} step={step} tips />
           <div className="row">
             {step.timers.map((t) => <button key={t.label} type="button" className="button secondary"
               onClick={() => start(t.label, t.seconds)}>Start {t.label} timer</button>)}

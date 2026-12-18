@@ -12,6 +12,7 @@ export interface Film { cuts: Cut[]; seconds: number; left_out: number }
 export interface IngredientLine {
   key: string;
   name: string;
+  preparation: string | null;
   optional: boolean;
   total: { amounts: Amount[]; unknown: number };
   additions: string[];
@@ -23,6 +24,7 @@ export interface Addition {
   start: number;
   end: number;
   moments: Span[];
+  pours: number;
   amount: Amount | null;
   source: Source;
   status: Status;
@@ -43,6 +45,7 @@ export interface StoryStep {
   pieces: { text: string; addition: string | null }[];
   text: string;
   look_for: string | null;
+  heat: string | null;
   start: number;
   end: number;
   frame: number | null;
@@ -74,6 +77,33 @@ export interface Question {
   suggestion_label: string | null;
 }
 
+export interface Glance {
+  minutes: number | null;
+  usual_minutes: number[] | null;
+  serves: number | null;
+  usual_serves: number[] | null;
+  covers: "whole" | "stops_early" | "starts_late" | "unclear";
+  missing: string | null;
+}
+
+export interface Tip { text: string; quote: string; start: number; end: number; step_id: string | null }
+
+/** General knowledge about the dish. Always shown apart from what is hers. */
+export interface Help {
+  problems: { step: string | null; problem: string; rescue: string }[];
+  swaps: { ingredient: string; instead: string; changes: string }[];
+  keep: string | null;
+}
+
+/** Mirrors Reply in backend/src/andaaz/engine/assistant.py. */
+export interface Reply {
+  kind: "play" | "change" | "answer" | "unclear";
+  text: string;
+  source: "recipe" | "kitchen";
+  moments: { label: string; start: number; end: number }[];
+  change?: Correction;
+}
+
 export interface Story {
   title: string;
   version: number;
@@ -81,9 +111,14 @@ export interface Story {
   mode: "full" | "visual_only" | "speech_only" | "recipe_only";
   read_only: string | null;
   trust: Record<Source | "open", number>;
+  glance: Glance;
   ingredients: IngredientLine[];
   additions: Addition[];
   left_out: { id: string; name: string; why: string }[];
+  waiting: { name: string; preparation: string | null; frame: number }[];
+  tools: string[];
+  tips: Tip[];
+  help: Help | null;
   steps: StoryStep[];
   chapters: Chapter[];
   questions: Question[];
@@ -198,6 +233,11 @@ export function showAmount({ low, high, unit }: Amount, scale = 1) {
   return `${a === b ? a : `${a}–${b}`} ${unit}`;
 }
 
+/** An estimate always says "about". */
+export function amountOf(addition: Addition, scale = 1) {
+  return addition.amount ? `${addition.source === "seen" ? "about " : ""}${showAmount(addition.amount, scale)}` : "";
+}
+
 export function showTotal({ amounts, unknown }: IngredientLine["total"], scale = 1) {
   const known = amounts.map((a) => showAmount(a, scale)).join(" + ");
   if (!unknown) return known;
@@ -233,5 +273,6 @@ export function readAmount(text: string): { low: number; high: number } | undefi
 
 export function shoppingList(story: Story, scale = 1) {
   return [story.title, ...story.ingredients.map((i) =>
-    `- ${i.name}${i.optional ? " (optional)" : ""}: ${showTotal(i.total, scale)}`)].join("\n");
+    `- ${i.name}${i.optional ? " (optional)" : ""}: ${showTotal(i.total, scale)}`),
+  ...(story.waiting.length ? [`Also laid out, amount not known: ${story.waiting.map((w) => w.name).join(", ")}`] : [])].join("\n");
 }

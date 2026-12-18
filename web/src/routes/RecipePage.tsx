@@ -4,12 +4,14 @@ import type { ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { AskDadi } from "../components/AskDadi";
 import { AddSheet, MomentSheet } from "../components/MomentSheet";
+import { OneBox } from "../components/OneBox";
 import { Player } from "../components/Player";
 import type { PlayerControls } from "../components/Player";
+import { StepNotes } from "../components/StepNotes";
 import { TrustBadge } from "../components/TrustBadge";
 import { deleteRecipe, fixtureEnabled, getRecipe, sampleRecipeId, startRecipe } from "../lib/api";
 import type { ProcessingStage, RecipeState } from "../lib/api";
-import { matches, shoppingList, showAmount, showTotal, timecode } from "../lib/story";
+import { amountOf, matches, shoppingList, showTotal, timecode } from "../lib/story";
 import type { Addition, Story } from "../lib/story";
 import { useStory } from "../lib/useStory";
 import type { StoryControls } from "../lib/useStory";
@@ -90,32 +92,41 @@ function Recipe({ id, story, controls }: { id: string; story: Story; controls: S
   const { state } = useLocation();
   const player = useRef<PlayerControls>(null);
   const [open, setOpen] = useState<{ id: string; from: number }>();
-  const [adding, setAdding] = useState<number>();
-  const [filter, setFilter] = useState("");
-  const query = useDeferredValue(filter.trim());
+  const [adding, setAdding] = useState<{ at: number; name: string }>();
+  const [asking, setAsking] = useState(false);
+  const [text, setText] = useState("");
+  const query = useDeferredValue(text.trim());
   const { change, changed, saving } = controls;
+  const { glance, help } = story;
   const film = story.films.short;
   const video = story.media.video;
   const play = video ? (start: number, end: number) => player.current?.playClip(start, end) : undefined;
   const playFilm = video && film?.cuts.length ? () => player.current?.playFilm(film.cuts) : undefined;
+  const now = () => player.current?.now() ?? 0;
   const show = (addition: Addition, from: HTMLElement) => {
     document.querySelector("video")?.pause();
     setOpen({ id: addition.id, from: from.getBoundingClientRect().top });
   };
   const opened = story.additions.find((a) => a.id === open?.id);
-  const found = matches(story, query);
+  const found = matches(story, query).additions;
   const toast = <Toast controls={controls} />;
   const byId = new Map(story.additions.map((a) => [a.id, a]));
+  const mark = (a: Addition) => `${a.status} ${changed.has(a.id) ? "changed" : ""}`;
+  const counter = story.waiting[0] && story.media.frames[String(story.waiting[0].frame)];
 
   return (
     <article className="screen">
       <header className="recipe-header">
         <div>
           <h1>{story.title}</h1>
-          <p className="lede">
-            {story.ingredients.length} ingredients, {story.steps.length} steps
-            {story.trust.open > 0 && `, ${story.trust.open} ${story.trust.open === 1 ? "thing" : "things"} to ask Dadi`}
-          </p>
+          <ul className="row glance" aria-label="At a glance">
+            {glance.usual_minutes && <li className="chip">Usually {range(glance.usual_minutes)} min</li>}
+            {!glance.usual_minutes && glance.minutes && <li className="chip">At least {glance.minutes} min</li>}
+            {glance.serves ? <li className="chip">Serves {glance.serves}</li>
+              : glance.usual_serves && <li className="chip">Usually serves {range(glance.usual_serves)}</li>}
+            <li className="chip">{story.ingredients.length} ingredients</li>
+            <li className="chip">{story.steps.length} steps</li>
+          </ul>
         </div>
         <div className="actions">
           {story.steps.length > 0 && <Link className="button primary" to={`/recipes/${id}/cook`}>Cook along</Link>}
@@ -123,6 +134,10 @@ function Recipe({ id, story, controls }: { id: string; story: Story; controls: S
             ▶ Short film · {timecode(film!.seconds)}{film!.left_out > 0 && ` · ${film!.left_out} moments left out`}</button>}
         </div>
       </header>
+      {(glance.covers === "stops_early" || glance.covers === "starts_late") && (
+        <p className="notice warn"><strong>{glance.covers === "stops_early" ? "This isn’t the whole dish."
+          : "The start is missing."}</strong> {glance.missing}</p>
+      )}
       {state?.fromRecording && <p className="notice">Your video was not uploaded. This recipe uses sample data.</p>}
       {story.read_only && !fixtureEnabled && <p className="notice">{story.read_only}</p>}
       <Offline />
@@ -132,45 +147,117 @@ function Recipe({ id, story, controls }: { id: string; story: Story; controls: S
           <Player ref={player} story={story} onExpired={controls.refreshLinks} onOpen={show} />
         </Part>
         <div className="block" style={{ gap: "2rem" }}>
+          <Part name="search"><OneBox id={id} story={story} text={text} onText={setText} now={now} saving={saving}
+            onPlay={play} onChange={change} /></Part>
           <Part name="questions">
-            <AskDadi story={story} saving={saving} onPlay={play} onFilm={playFilm}
-              onAnswer={(answer) => change({ action: "answer", answer })} />
+            {story.questions.length > 0 && !asking ? (
+              <button type="button" className="ask-banner" onClick={() => setAsking(true)}>
+                <span><strong>{story.questions.length} {story.questions.length === 1 ? "thing" : "things"} only she can tell you</strong>
+                  <br />The recipe works without them.</span><span>Settle →</span></button>
+            ) : asking && <AskDadi story={story} saving={saving} onPlay={play} onFilm={playFilm}
+              onAnswer={(answer) => change({ action: "answer", answer })} />}
           </Part>
-          <section className="block" aria-labelledby="ingredients-title">
-            <h2 id="ingredients-title">Ingredients</h2>
-            <label className="field no-print">
-              <span>Find an ingredient or something she said</span>
-              <input type="search" value={filter} placeholder="milk, doodh, garam…" onChange={(event) => setFilter(event.target.value)} />
-            </label>
-            {query && found.lines.length > 0 && (
-              <div className="row">
-                {found.lines.map((l) => (
-                  <button key={l.start} type="button" className="chip" disabled={!video}
-                    onClick={() => play?.(l.start, l.end)}>▶ {timecode(l.start)} “{l.text}”</button>
-                ))}
+
+          <section className="block" aria-labelledby="ready-title">
+            <h2 id="ready-title">Get ready</h2>
+            <ul className="lines">
+              {story.ingredients.map((line) => {
+                const parts = line.additions.map((a) => byId.get(a)!);
+                const one = parts.length === 1 ? parts[0] : undefined;
+                const extra = [line.preparation, line.optional && "optional"].filter(Boolean).join(", ");
+                return (
+                  <li key={line.key} className={`line ${query && found.size > 0 && !line.additions.some((a) => found.has(a)) ? "dim" : ""}`}>
+                    <div>
+                      <h3>{line.name}{extra && <span className="quiet">, {extra}</span>}</h3>
+                      {one && <TrustBadge source={one.source} />}
+                    </div>
+                    {one ? <button type="button" className={`total amount-link ${mark(one)}`}
+                      aria-label={`${line.name}: ${one.amount ? amountOf(one) : "not known yet"}. Check or change`}
+                      onClick={(event) => show(one, event.currentTarget)}>{one.amount ? amountOf(one) : "Not known yet"}</button>
+                      : <span className="total">{showTotal(line.total)}</span>}
+                    {!one && <div className="row">
+                      {parts.map((a) => (
+                        <button key={a.id} type="button" className={`chip ${mark(a)}`} onClick={(event) => show(a, event.currentTarget)}>
+                          {a.moments.length > 0 && `${timecode(a.start)} · `}{a.amount ? amountOf(a) : "not known yet"}</button>
+                      ))}
+                    </div>}
+                  </li>
+                );
+              })}
+            </ul>
+            {story.waiting.length > 0 && (
+              <div className="waiting">
+                {counter && <img src={counter} alt="Ingredients laid out before cooking" loading="lazy" />}
+                <div className="block">
+                  <p><strong>On the counter, but we never saw it go in:</strong></p>
+                  <div className="row">{story.waiting.map((w) => story.read_only ? <span key={w.name} className="chip">{w.name}</span>
+                    : <button key={w.name} type="button" className="chip" aria-label={`Add ${w.name} to the recipe`}
+                      onClick={() => setAdding({ at: now(), name: w.name })}>+ {w.name}</button>)}</div>
+                </div>
               </div>
             )}
-            {query && !found.additions.size && !found.lines.length && <p role="status">Nothing matches “{query}”.</p>}
-            <ul className="lines">
-              {story.ingredients.map((line) => (
-                <li key={line.key} className={`line ${query && !line.additions.some((a) => found.additions.has(a)) ? "dim" : ""}`}>
-                  <h3>{line.name}{line.optional && <span className="quiet"> optional</span>}</h3>
-                  <span className="total">{showTotal(line.total)}</span>
-                  <div className="row">
-                    {line.additions.map((a) => byId.get(a)!).map((a) => (
-                      <button key={a.id} type="button" onClick={(event) => show(a, event.currentTarget)}
-                        className={`chip ${a.status} ${changed.has(a.id) ? "changed" : ""}`}>
-                        {a.moments.length > 0 && `${timecode(a.start)} · `}{a.amount ? showAmount(a.amount) : "not known"}
-                        &nbsp;<TrustBadge source={a.source} />
-                      </button>
-                    ))}
-                  </div>
+            {story.tools.length > 0 && <p><strong>Tools:</strong> {story.tools.join(", ")}</p>}
+            <ListTools story={story} />
+          </section>
+
+          <section aria-labelledby="steps-title">
+            <h2 id="steps-title">Cook</h2>
+            <ol className="steps">
+              {story.steps.map((step) => (
+                <li key={step.id}>
+                  <h3>{step.pieces.map((p, n) => {
+                    const a = p.addition ? byId.get(p.addition) : undefined;
+                    // Not a <button>: those can't wrap like words, which leaves commas alone on a line.
+                    return a ? <span key={n} role="button" tabIndex={0} className={`amount-link ${mark(a)}`}
+                      onClick={(event) => show(a, event.currentTarget)}
+                      onKeyDown={(event) => {
+                        if (event.key !== "Enter" && event.key !== " ") return;
+                        event.preventDefault();
+                        show(a, event.currentTarget);
+                      }}>{p.text}</span> : p.text;
+                  })}</h3>
+                  <StepNotes story={story} step={step} />
+                  {play ? <button className="clip-button" type="button" onClick={() => play(step.start, step.end)}>
+                    ▶ Watch this step · {timecode(step.start)}–{timecode(step.end)}</button>
+                    : <span className="timecode tabular-nums">{timecode(step.start)}–{timecode(step.end)}</span>}
                 </li>
               ))}
-            </ul>
-            <ListTools story={story} />
-            {!story.read_only && <button type="button" className="button secondary no-print"
-              onClick={() => setAdding(player.current?.now() ?? 0)}>Add something we missed</button>}
+            </ol>
+            {!story.steps.length && <p>No cooking steps yet.</p>}
+          </section>
+
+          {story.tips.length > 0 && (
+            <section className="block" aria-labelledby="tips-title">
+              <h2 id="tips-title">Her way</h2>
+              <ul className="block">
+                {story.tips.map((tip) => (
+                  <li key={tip.start} className="block tip">
+                    <p>{tip.text}</p>
+                    <blockquote className="quiet">{tip.quote}</blockquote>
+                    {play && <div><button type="button" className="chip" onClick={() => play(tip.start, tip.end)}>
+                      ▶ Hear her say it · {timecode(tip.start)}</button></div>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {help && (help.problems.length > 0 || help.swaps.length > 0 || help.keep) && (
+            <section className="block" aria-labelledby="help-title">
+              <h2 id="help-title">If something goes wrong</h2>
+              <p className="origin kitchen">Kitchen help, not from her</p>
+              <dl className="block">
+                {help.problems.map((p) => <div key={p.problem}><dt><strong>{p.problem}</strong></dt><dd>{p.rescue}</dd></div>)}
+                {help.swaps.map((s) => <div key={s.ingredient + s.instead}><dt><strong>No {s.ingredient}?</strong></dt>
+                  <dd>Use {s.instead}. {s.changes}</dd></div>)}
+                {help.keep && <div><dt><strong>Keeping it</strong></dt><dd>{help.keep}</dd></div>}
+              </dl>
+            </section>
+          )}
+
+          <section className="no-print" aria-label="Changes">
+            {!story.read_only && <button type="button" className="button secondary"
+              onClick={() => setAdding({ at: now(), name: "" })}>Add something we missed</button>}
             {story.left_out.length > 0 && (
               <details>
                 <summary>Left out ({story.left_out.length})</summary>
@@ -185,45 +272,21 @@ function Recipe({ id, story, controls }: { id: string; story: Story; controls: S
                 </ul>
               </details>
             )}
+            <History story={story} controls={controls} />
           </section>
-          <section aria-labelledby="steps-title">
-            <h2 id="steps-title">Steps</h2>
-            <ol className="steps">
-              {story.steps.map((step) => (
-                <li key={step.id}>
-                  <h3>{step.pieces.map((p, n) => {
-                    const a = p.addition ? byId.get(p.addition) : undefined;
-                    // Not a <button>: those can't wrap like words, which leaves commas alone on a line.
-                    return a ? <span key={n} role="button" tabIndex={0}
-                      className={`amount-link ${a.status} ${changed.has(a.id) ? "changed" : ""}`}
-                      onClick={(event) => show(a, event.currentTarget)}
-                      onKeyDown={(event) => {
-                        if (event.key !== "Enter" && event.key !== " ") return;
-                        event.preventDefault();
-                        show(a, event.currentTarget);
-                      }}>{p.text}</span> : p.text;
-                  })}</h3>
-                  {step.look_for && <p><strong>Look for:</strong> {step.look_for}</p>}
-                  {play ? <button className="clip-button" type="button" onClick={() => play(step.start, step.end)}>
-                    ▶ Watch this step · {timecode(step.start)}–{timecode(step.end)}</button>
-                    : <span className="timecode tabular-nums">{timecode(step.start)}–{timecode(step.end)}</span>}
-                </li>
-              ))}
-            </ol>
-            {!story.steps.length && <p>No cooking steps yet.</p>}
-          </section>
-          <History story={story} controls={controls} />
           {!fixtureEnabled && <DeleteRecording id={id} />}
         </div>
       </div>
       {opened && <MomentSheet key={opened.id} story={story} addition={opened} from={open!.from} notice={toast} saving={saving}
         onChange={change} onExpired={controls.refreshLinks} onClose={() => setOpen(undefined)} />}
-      {adding !== undefined && <AddSheet story={story} at={adding} notice={toast} saving={saving} onChange={change}
+      {adding && <AddSheet story={story} at={adding.at} suggested={adding.name} notice={toast} saving={saving} onChange={change}
         onClose={() => setAdding(undefined)} />}
-      {!opened && adding === undefined && toast}
+      {!opened && !adding && toast}
     </article>
   );
 }
+
+const range = ([low, high]: number[]) => low === high ? `${low}` : `${low}–${high}`;
 
 function Offline() {
   const online = useSyncExternalStore((changed) => {

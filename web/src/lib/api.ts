@@ -1,4 +1,4 @@
-import type { Change, Story } from "./story";
+import type { Change, Reply, Story } from "./story";
 
 export const sampleRecipeId = "sample";
 /** The server started by `python -m andaaz.local`. Never part of a production build. */
@@ -134,6 +134,11 @@ export async function getRecipe(id: string): Promise<RecipeState | null> {
 export async function getStory(id: string): Promise<Story> {
   if (fixtureEnabled) return (await import("./fixture.json")).default as Story;
   return request<Story>(`${recipePath(id)}/story`);
+}
+
+export async function askRecipe(id: string, text: string, at: number): Promise<Reply> {
+  if (fixtureEnabled) throw new Error("The sample can only be searched. Upload a recording to ask and fix.");
+  return request<Reply>(`${recipePath(id)}/ask`, { method: "POST", body: JSON.stringify({ text, at }) });
 }
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

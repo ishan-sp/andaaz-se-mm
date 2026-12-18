@@ -1,10 +1,10 @@
 import type { Source } from "../lib/story";
 
 const labels: Record<Source, string> = {
-  heard: "Heard",
-  seen: "Seen",
+  heard: "From her",
+  seen: "From the video",
   confirmed: "Confirmed",
-  unknown: "Unknown",
+  unknown: "Ask her",
 };
 
 const icons: Record<Source, string> = {
