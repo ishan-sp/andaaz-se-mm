@@ -308,7 +308,7 @@ def main() -> None:
     web = Path(__file__).parents[3] / "web"
     env = {**os.environ, "VITE_USE_FIXTURE": "false", "VITE_LOCAL_API": f"http://{HOST}:{PORT}"}
     vite = subprocess.Popen([shutil.which("npm"), "run", "dev", "--", "--host", HOST, "--port", str(WEB_PORT),
-                             "--strictPort"], cwd=web, env=env)
+                             "--strictPort", "--bypass-lock"], cwd=web, env=env)
     print(f"\nAndaaz Se is running at {origin}/recipes  (no AWS, no cost). Press Ctrl+C to stop.\n", flush=True)
     try:
         server.serve_forever()

@@ -89,6 +89,10 @@ def _stage(event: dict, table, stage: str) -> None:
     _update(table, event, "SET stage = :stage", {}, {":stage": stage})
 
 
+# What the waiting screen shows while a stage runs.
+STAGES = {"resolve": "UNDERSTAND", "measure": "MEASURE", "compose": "COMPOSE"}
+
+
 # Lambda entry points ---------------------------------------------------------------
 
 def _aws(service: str):
@@ -121,8 +125,8 @@ def handle_engine(event, context):
     """One function per stage, all from this handler. STAGE says which."""
     name = os.environ["STAGE"]
     run = stages.Run(_files(event), event, clock(context.get_remaining_time_in_millis))
-    if name == "resolve":
-        _stage(event, _table(), "UNDERSTAND")
+    if name in STAGES:
+        _stage(event, _table(), STAGES[name])
     if name == "measure":
         store = RecipeStore(_table())
         run.measures, run.usual = store.measures(event["sub"]), habits(store, event["sub"])

@@ -77,11 +77,12 @@ class RecipeStore:
                     "TableName": self.table.name,
                     "Key": recipe_key(sub, recipe_id),
                     "ConditionExpression": "#status IN (:created, :failed) AND attribute_not_exists(deleting)",
-                    "UpdateExpression": "SET #status = :processing, attempt = :attempt, startPending = :pending, stage = :prepare",
+                    "UpdateExpression": "SET #status = :processing, attempt = :attempt, startPending = :pending, stage = :prepare, startedAt = :now",
                     "ExpressionAttributeNames": {"#status": "status"},
                     "ExpressionAttributeValues": {
                         ":created": "CREATED", ":failed": "FAILED", ":processing": "PROCESSING",
                         ":attempt": attempt, ":pending": True, ":prepare": "PREPARE",
+                        ":now": datetime.now(UTC).isoformat(),
                     },
                 }},
                 {"Update": {
@@ -130,6 +131,18 @@ class RecipeStore:
             UpdateExpression="SET recipe = :recipe, version = version + :one",
             ExpressionAttributeNames={"#status": "status"},
             ExpressionAttributeValues={":ready": "READY", ":version": version, ":recipe": recipe_json, ":one": 1},
+        )
+
+    def save_edits(self, sub: str, recipe_id: str, version: int, recipe: str, edits: str, revision: int,
+                   keys: str) -> None:
+        self._conditional_update(
+            sub, recipe_id,
+            ConditionExpression="#status = :ready AND version = :version AND attribute_not_exists(deleting)",
+            UpdateExpression="SET recipe = :recipe, edits = :edits, revision = :revision, editKeys = :keys, "
+                             "version = version + :one",
+            ExpressionAttributeNames={"#status": "status"},
+            ExpressionAttributeValues={":ready": "READY", ":version": version, ":recipe": recipe, ":edits": edits,
+                                       ":revision": revision, ":keys": keys, ":one": 1},
         )
 
     def begin_delete(self, sub: str, recipe_id: str) -> None:

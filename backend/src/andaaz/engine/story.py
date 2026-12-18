@@ -277,13 +277,16 @@ def build(tl: Timeline, measures: dict[str, float] | None = None) -> Story:
 
     def step(s) -> StoryStep:
         template, refs = view.templates[s.id]
-        pieces, at, timers = [], 0, []
+        pieces, at, timers, names = [], 0, [], set()
         for m in SLOT.finditer(template):
             if m.start() > at:
                 pieces.append(Piece(text=template[at:m.start()]))
             kind, ref = m.groups()
             if kind == "item":
-                pieces.append(Piece(text=view.text(m.group()), addition=ref))
+                text, name = view.text(m.group()), view.items[ref].name
+                # "1 litre milk, then milk" reads like a mistake
+                pieces.append(Piece(text=f"more {text}" if name in names and text == name else text, addition=ref))
+                names.add(name)
             else:
                 heard = view.mentions[ref].heard
                 pieces.append(Piece(text=show(heard)))
@@ -292,7 +295,7 @@ def build(tl: Timeline, measures: dict[str, float] | None = None) -> Story:
             at = m.end()
         if at < len(template):
             pieces.append(Piece(text=template[at:]))
-        return StoryStep(id=s.id, pieces=pieces, text=view.text(template), look_for=s.look_for, start=s.start, end=s.end,
+        return StoryStep(id=s.id, pieces=pieces, text="".join(p.text for p in pieces), look_for=s.look_for, start=s.start, end=s.end,
                          frame=s.reference_frame, additions=refs, timers=timers)
 
     def question(q) -> StoryQuestion:

@@ -26,7 +26,8 @@ VISION_MODEL = "global.anthropic.claude-sonnet-4-6"
 EMBED_MODEL = "amazon.titan-embed-image-v1"
 FOUNDATION = ["anthropic.claude-haiku-4-5-20251001-v1:0", "anthropic.claude-sonnet-4-6"]
 ROUTES = [("POST", "/recipes"), ("GET", "/recipes"), ("GET", "/recipes/{id}"),
-           ("POST", "/recipes/{id}/process"), ("POST", "/recipes/{id}/answers"), ("DELETE", "/recipes/{id}"),
+           ("POST", "/recipes/{id}/process"), ("POST", "/recipes/{id}/answers"), ("GET", "/recipes/{id}/story"),
+          ("POST", "/recipes/{id}/edits"), ("DELETE", "/recipes/{id}"),
            ("POST", "/recipes/{id}/coach"), ("GET", "/measures"), ("PUT", "/measures/{name}")]
 
 
@@ -152,7 +153,8 @@ class AndaazStack(Stack):
         resolve = engine("Resolve", "resolve", sonnet + embed)
         measure = engine("Measure", "measure", sonnet)
         compose = engine("Compose", "compose", sonnet)
-        table.grant(resolve, "dynamodb:UpdateItem")
+        for fn in (resolve, measure, compose):
+            table.grant(fn, "dynamodb:UpdateItem")
         table.grant(measure, "dynamodb:Query")
 
         publish = core("Publish", "andaaz.workflow.handle_publish")

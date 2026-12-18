@@ -7,6 +7,7 @@ import logging
 import os
 import re
 from datetime import datetime
+from typing import Literal
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -16,6 +17,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..contracts import Quantity, Recipe
 from ..agents.coach import compare_photo, jpeg_bytes
+from ..engine import corrections, story
+from ..engine.contracts import Correction, Timeline
+from ..engine.view import TimelineView
 from ..transcript import LANGUAGES, frame_name
 from .store import Conflict, DailyLimit, RecipeStore
 
@@ -47,6 +51,29 @@ class Answer(BaseModel):
     version: int = Field(ge=0)
 
 
+class Reply(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    questionId: str = Field(min_length=1, max_length=150)
+    choice: str | None = Field(None, min_length=1, max_length=80)
+    low: float | None = Field(None, ge=0, le=100_000, allow_inf_nan=False)
+    high: float | None = Field(None, ge=0, le=100_000, allow_inf_nan=False)
+    unit: str | None = Field(None, min_length=1, max_length=40)
+
+
+class Edit(BaseModel):
+    """One change. `key` is made by the client, so sending the same change twice is safe."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: int = Field(ge=0)
+    key: str = Field(pattern=r"^[A-Za-z0-9-]{8,64}$")
+    action: Literal["answer", "correct", "undo", "redo", "restore"]
+    answer: Reply | None = None
+    correction: Correction | None = None
+    revision: int | None = Field(None, ge=0)
+
+
 class Measure(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     millilitres: float = Field(gt=0, le=5000, allow_inf_nan=False)
@@ -59,9 +86,9 @@ class CoachPhoto(BaseModel):
 
 
 class RequestError(Exception):
-    def __init__(self, status: int, message: str):
+    def __init__(self, status: int, message: str, **extra):
         super().__init__(message)
-        self.status = status
+        self.status, self.extra = status, extra
 
 
 def response(status: int, value: dict | None = None) -> dict:
@@ -147,6 +174,10 @@ def details(item: dict, sub: str, recipe_id: str, s3, bucket: str) -> dict:
     if item["status"] != "READY":
         if item["status"] == "PROCESSING" and item.get("stage"):
             data["stage"] = item["stage"]
+        if item.get("startedAt"):
+            data["startedAt"] = item["startedAt"]
+        if item["status"] == "FAILED" and " " in item.get("failure", ""):  # our own words, not an error name
+            data["reason"] = item["failure"]
         return data
     recipe = Recipe.model_validate_json(item["recipe"])
     prefix = f"work/{sub}/{recipe_id}"
@@ -165,12 +196,135 @@ def details(item: dict, sub: str, recipe_id: str, s3, bucket: str) -> dict:
     return data
 
 
-def answer(event: dict, item: dict, sub: str, recipe_id: str, store: RecipeStore) -> dict:
+# --- the story: one document for every screen -------------------------------------------
+
+EXPIRED = "The recording is no longer kept, so this recipe can be read but not changed."
+MAX_EDITS = 300
+LINK_S = 900
+
+
+def timeline_of(item: dict, sub: str, recipe_id: str, s3, bucket: str) -> Timeline | None:
+    """The engine's timeline, with this recipe's saved edits on top. None if the recording has expired."""
+    try:
+        with s3.get_object(Bucket=bucket, Key=f"work/{sub}/{recipe_id}/timeline.json")["Body"] as data:
+            base = Timeline.model_validate_json(data.read())
+        log_ = [Correction.model_validate(c) for c in json.loads(item.get("edits", "[]"))]
+        return corrections.replay(base, log_, int(item.get("revision", 0)))
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] in ("NoSuchKey", "404"):
+            return None
+        raise
+    except (ValidationError, corrections.CorrectionError) as exc:  # made by an older engine
+        log.error("Timeline unreadable: %s", type(exc).__name__)
+        return None
+
+
+def tell(item: dict, tl: Timeline | None, sub: str, recipe_id: str, store: RecipeStore, s3, bucket: str) -> dict:
+    if tl is None:
+        made = story.from_recipe(Recipe.model_validate_json(item["recipe"]), EXPIRED)
+    else:
+        made = story.build(tl, store.measures(sub))
+        last = max(0.0, (int(tl.duration * 2) - 1) / 2)
+
+        def sign(path: str) -> str:
+            return s3.generate_presigned_url(
+                "get_object", Params={"Bucket": bucket, "Key": f"work/{sub}/{recipe_id}/{path}"}, ExpiresIn=LINK_S)
+
+        times = {t for a in made.additions for t in a.frames} | {s.frame for s in made.steps if s.frame is not None}
+        made.media = story.Media(video=sign("proxy.mp4"), expires_in=LINK_S, frames={
+            f"{t:g}": sign(f"frames/{frame_name(min(round(t * 2) / 2, last))}") for t in sorted(times)})
+    made.version = int(item["version"])
+    return made.model_dump(mode="json")
+
+
+def change(request: Edit, tl: Timeline) -> Timeline:
+    try:
+        if request.action == "undo":
+            return corrections.undo(tl)
+        if request.action == "redo":
+            return corrections.redo(tl)
+        if request.action == "restore" and request.revision is not None:
+            return corrections.as_of(tl, request.revision)
+        if request.action == "answer" and request.answer:
+            a = request.answer
+            edit = corrections.answer(tl, a.questionId, a.choice, a.low, a.high, a.unit)
+        elif request.action == "correct" and request.correction:
+            edit = request.correction
+        else:
+            raise RequestError(400, "Invalid request body.")
+        if tl.revision >= MAX_EDITS:
+            raise RequestError(400, "This recipe has reached its limit of changes.")
+        if edit.op == "set_amount" and edit.unit:
+            edit.unit = story.clean_unit(edit.unit)
+            if edit.unit in story.SECONDS:
+                raise RequestError(400, "Choose a kitchen unit, such as tbsp, cup or g.")
+        return corrections.apply(tl, edit)
+    except corrections.CorrectionError as exc:
+        raise RequestError(400, str(exc)) from exc
+
+
+def save(item: dict, new: Timeline, key: str, sub: str, recipe_id: str, store: RecipeStore) -> dict:
+    """The log, the version and the readable recipe change together, or not at all."""
+    edits = json.dumps([c.model_dump(exclude_none=True) for c in new.log], ensure_ascii=False)
+    keys = [*json.loads(item.get("editKeys", "[]")), key][-20:]
+    recipe = TimelineView(new).recipe().model_dump_json()
+    store.save_edits(sub, recipe_id, int(item["version"]), recipe, edits, new.revision, json.dumps(keys))
+    learn(new, sub, store)
+    return {**item, "version": int(item["version"]) + 1, "recipe": recipe, "edits": edits, "revision": new.revision}
+
+
+def learn(tl: Timeline, sub: str, store: RecipeStore) -> None:
+    """Remembers what her vague words meant. Never allowed to spoil an edit that is already saved."""
+    last = tl.log[tl.revision - 1] if tl.revision == len(tl.log) and tl.log else None
+    item = next((i for i in tl.items if last and last.op == "set_amount" and i.id == last.item_id), None)
+    if item is None or not item.name:
+        return
+    for m in tl.mentions:
+        if m.id in item.mention_ids and m.heard is None and m.ingredient:
+            try:
+                corrections.learn(store.table, sub, m.quote, item.name, item.quantity)
+            except (ClientError, BotoCoreError, corrections.CorrectionError) as exc:
+                log.warning("Habit not saved: %s", type(exc).__name__)
+
+
+def edit(event: dict, item: dict, sub: str, recipe_id: str, store: RecipeStore, s3, bucket: str) -> dict:
+    request = body(event, Edit)
+    if item["status"] != "READY":
+        raise Conflict
+    tl = timeline_of(item, sub, recipe_id, s3, bucket)
+    if request.key in json.loads(item.get("editKeys", "[]")):  # the first try worked, its reply was lost
+        return response(200, tell(item, tl, sub, recipe_id, store, s3, bucket))
+    if tl is None:
+        raise RequestError(410, EXPIRED)
+    stale = "This recipe changed on another device. Here is the latest version."
+    if int(item["version"]) != request.version:
+        raise RequestError(409, stale, story=tell(item, tl, sub, recipe_id, store, s3, bucket))
+    new = change(request, tl)
+    try:
+        saved = save(item, new, request.key, sub, recipe_id, store)
+    except Conflict:
+        fresh = store.get(sub, recipe_id)
+        if not fresh or fresh["status"] != "READY" or fresh.get("deleting"):
+            raise
+        latest = timeline_of(fresh, sub, recipe_id, s3, bucket)
+        raise RequestError(409, stale, story=tell(fresh, latest, sub, recipe_id, store, s3, bucket)) from None
+    return response(200, tell(saved, new, sub, recipe_id, store, s3, bucket))
+
+
+def answer(event: dict, item: dict, sub: str, recipe_id: str, store: RecipeStore, s3, bucket: str) -> dict:
     reply = body(event, Answer)
     if item["status"] != "READY" or item["version"] != reply.version:
         raise Conflict
     if reply.low > reply.high:
         raise RequestError(400, "The low amount cannot exceed the high amount.")
+    tl = timeline_of(item, sub, recipe_id, s3, bucket)
+    if tl is not None:
+        if reply.questionId not in {q.id for q in tl.questions}:
+            raise RequestError(404, "Question not found.")
+        request = Edit(version=reply.version, key=uuid4().hex, action="answer", answer=Reply(
+            questionId=reply.questionId, low=reply.low, high=reply.high, unit=reply.unit))
+        saved = save(item, change(request, tl), request.key, sub, recipe_id, store)
+        return response(200, {"recipe": json.loads(saved["recipe"]), "version": saved["version"]})
     recipe = Recipe.model_validate_json(item["recipe"])
     question = next((q for q in recipe.questions if q.id == reply.questionId), None)
     if question is None:
@@ -252,14 +406,21 @@ def dispatch(event: dict, store: RecipeStore, s3, bucket: str, sfn, arn: str) ->
         if route == "POST /recipes/{id}/process":
             return process(item, sub, recipe_id, store, s3, bucket, sfn, arn)
         if route == "POST /recipes/{id}/answers":
-            return answer(event, item, sub, recipe_id, store)
+            return answer(event, item, sub, recipe_id, store, s3, bucket)
+        if route == "GET /recipes/{id}/story":
+            if item["status"] != "READY":
+                raise Conflict
+            tl = timeline_of(item, sub, recipe_id, s3, bucket)
+            return response(200, tell(item, tl, sub, recipe_id, store, s3, bucket))
+        if route == "POST /recipes/{id}/edits":
+            return edit(event, item, sub, recipe_id, store, s3, bucket)
         if route == "POST /recipes/{id}/coach":
             return coach(event, item, sub, recipe_id, store, s3, bucket)
         if route == "DELETE /recipes/{id}":
             return delete_recipe(sub, recipe_id, store, s3, bucket)
         raise RequestError(404, "Route not found.")
     except RequestError as exc:
-        return response(exc.status, {"message": str(exc)})
+        return response(exc.status, {"message": str(exc), **exc.extra})
     except Conflict:
         return response(409, {"message": "Recipe is busy or has changed. Refresh and try again."})
     except DailyLimit:
