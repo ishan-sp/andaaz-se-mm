@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from andaaz.contracts import Quantity
-from andaaz.engine import audit, llm, signals, stages
+from andaaz.engine import audit, llm, questions, signals, stages
 from andaaz.engine.annotate import annotate, contiguous
 from andaaz.engine.contracts import Event, Item, RawAmount, Rejected, StepSpan
 from andaaz.engine.index import FrameIndex
@@ -192,6 +192,15 @@ def test_estimates_are_ranges_and_know_her_measures():
     assert (q.low, q.high, q.unit) == (1.6, 2.5, "steel katori")
 
 
+def test_a_step_is_not_pictured_by_the_next_one():
+    """From the second real run: the ghee step ran on until the pan was full of carrot."""
+    words = parse_words(json.loads(transcript(("ghee", 0), ("gajar", 10))))
+    spans = [StepSpan(id="a", first_word=0, last_word=0), StepSpan(id="b", first_word=1, last_word=1)]
+    change = Event(id="e1", kind="state_change", start=9, end=16, confidence=0.9)
+    first, second = audit.plan_steps(spans, words, [], [change], [], 20, 19.5)
+    assert first.end == first.reference_frame == 10 and second.start == 10
+
+
 # --- the investigator ------------------------------------------------------------------------
 
 def case(finding, items, events=()):
@@ -232,6 +241,30 @@ def test_a_claim_about_frames_it_never_saw_is_ignored(finding):
 def test_an_unnamed_addition_gets_its_name():
     [item], *_ = case(looks(4, 8, ingredient="cardamom"), [BLANK], [E1])
     assert item.name == "cardamom" and item.included
+
+
+def test_carrot_mistaken_for_meat_is_put_right():
+    """From the first real run: the fast model saw raw meat in a halwa, twice, with 0.98 confidence."""
+    meat = Item(id="i2", group="silent", name="meat", start=5, end=6, event_ids=["e1"], confidence=0.98)
+    event = E1.model_copy(update={"ingredient": "meat"})
+    items, events, _ = case(looks(4, 8, ingredient="grated carrot"),
+                            [UNSEEN.model_copy(update={"name": "carrot"}), meat], [event])
+    assert [(i.name, i.group, i.event_ids) for i in items] == [("carrot", "matched", ["e1"])]
+    assert events[0].ingredient == "carrot"
+
+
+def test_pointing_at_bowls_is_not_an_addition():
+    def deny(prompt, tools):
+        tools["look_at_frames"](from_s=4, to_s=8)
+        return {"verdict": "not_found", "confidence": 0.9}
+
+    assert case(deny, [BLANK.model_copy(update={"name": "water"})], [E1])[:2] == ([], [])
+
+
+def test_an_unspoken_addition_nobody_checked_is_asked_about():
+    [item], *_ = case(cannot_tell, [BLANK.model_copy(update={"name": "water", "confidence": 0.98})], [E1])
+    assert item.confidence == 0.7
+    assert "was_it_added" in {q.kind for q in questions.build([item], [E1])}
 
 
 def test_the_agent_is_cut_off_after_five_tool_calls():

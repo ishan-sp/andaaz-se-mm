@@ -41,7 +41,7 @@ def plan_steps(spans: list[StepSpan], words: list[Word], mentions: list[Mention]
             if not plans or e.start - plans[-1].end > STEP_BREAK_S:
                 plans.append(StepPlan(id="", start=e.start, end=e.end, reference_frame=None))
             plans[-1].end = max(plans[-1].end, e.end)
-    live = [i for i in items if i.included]
+    live, said = [i for i in items if i.included], {m.id: m for m in mentions}
     if not plans and live:
         plans.append(StepPlan(id="", start=min(i.start for i in live), end=max(i.end for i in live),
                               reference_frame=None))
@@ -59,16 +59,19 @@ def plan_steps(spans: list[StepSpan], words: list[Word], mentions: list[Mention]
         if m.kind == "doneness":
             home(m.start).doneness.append(m.quote)
         elif m.kind == "duration" and m.heard:
-            home(m.start).time_ids.append(m.id)
+            p = home(m.start)
+            if all(said[t].heard != m.heard for t in p.time_ids):  # she often says the same time twice
+                p.time_ids.append(m.id)
     for e in events:
         if e.kind != "add":
             p = home(e.start)
             p.actions.append(e.kind)
-            p.end = max(p.end, e.end)
+            later = plans.index(p) + 1  # an action may run on, but not into the picture of the next step
+            p.end = max(p.end, min(e.end, plans[later].start) if later < len(plans) else e.end)
     for n, p in enumerate(plans, 1):
         p.id = f"s{n}"
         changes = [e.end for e in events if e.kind == "state_change" and p.start <= e.start <= p.end]
-        p.reference_frame = min(changes[-1] if changes else p.end, last_frame)
+        p.reference_frame = min(max(changes, default=p.end), p.end, last_frame)
     return plans
 
 

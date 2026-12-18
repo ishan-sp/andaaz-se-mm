@@ -149,7 +149,7 @@ def reconcile(mentions: list[Mention], events: list[Event]) -> list[Item]:
                           polarity=_polarity(ms) if ms else "added", quantity=quantity, conflict=conflict,
                           ambiguous_with=sorted(set(rivals))))
 
-    items = _merge_repeats(items)
+    items = merge_repeats(items)
 
     for m in said:
         if m.id in chosen:
@@ -180,7 +180,7 @@ def number(items: list[Item]) -> list[Item]:
     return items
 
 
-def _merge_repeats(items: list[Item]) -> list[Item]:
+def merge_repeats(items: list[Item]) -> list[Item]:
     out: list[Item] = []
     for item in items:
         last = next((i for i in reversed(out) if i.name == item.name), None)

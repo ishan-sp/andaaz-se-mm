@@ -8,13 +8,15 @@ SLACK_S = 1.0  # a label and an event this close are the same moment
 
 def score(gold: dict, timeline: dict) -> dict:
     left = [e for e in timeline["events"] if e["kind"] == "add"]
+    holder = {e: i for i in timeline["items"] for e in i["event_ids"]}  # one pour can span several events
     found = named = 0
     for label in gold["additions"]:
         hit = next((e for e in left if e["start"] <= label["end"] + SLACK_S and e["end"] >= label["start"] - SLACK_S), None)
         if hit:
-            left.remove(hit)
+            item = holder[hit["id"]]
+            left = [e for e in left if holder[e["id"]] is not item]
             found += 1
-            named += hit["ingredient"] == label["ingredient"]
+            named += item["name"] == label["ingredient"]
     times = [c for c in gold["cues"] if "amount" in c]
     heard = [m["heard"] for label in times for m in timeline["mentions"] if m["heard"]
              and m["first_word"] <= label["last_word"] and label["first_word"] <= m["last_word"]]
@@ -22,7 +24,7 @@ def score(gold: dict, timeline: dict) -> dict:
     return {
         "additions_found": f"{found}/{len(gold['additions'])}",
         "additions_named": f"{named}/{len(gold['additions'])}",
-        "extra_additions": len(left),
+        "extra_additions": len({holder[e["id"]]["id"] for e in left}),
         "spoken_times_exact": f"{sum(h['low'] == h['high'] == 5 and h['unit'] == 'min' for h in heard)}/{len(times)}",
         "ingredients": {i["name"] or "?": i["quantity"]["source"] for i in items},
         "cost_usd": round(sum(timeline["coverage"]["cost_usd"].values()), 4),

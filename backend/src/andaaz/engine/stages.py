@@ -37,7 +37,7 @@ class Files:
         self.s3, self.bucket = s3, bucket
         self.base = f"work/{event['sub']}/{event['recipeId']}"
         key = "|".join((event["prepared"]["source"], ENGINE, FAST_DEFAULT, VISION_DEFAULT, EMBED_MODEL,
-                        ",".join(sorted(event["languages"]))))
+                        ",".join(sorted(event["languages"])), event["title"]))
         self.run = f"engine/{hashlib.sha256(key.encode()).hexdigest()[:16]}"
         self._frames: dict[float, bytes] = {}
 
@@ -125,7 +125,7 @@ def speech(ctx: Run, models) -> dict:
 @_stage("vision")
 def vision(ctx: Run, models) -> dict:
     sig = json.loads(ctx.files.read("signals.json"))
-    events, gaps = observe(ctx.files.frame, ctx.duration, ctx.last_frame, sig, models)
+    events, gaps = observe(ctx.files.frame, ctx.duration, ctx.last_frame, sig, models, ctx.event["title"])
     index = build_index(ctx.files.frame, index_times(ctx.last_frame), models)
     ctx.files.write(f"{ctx.files.run}/index.npz", index.dump())
     return {"events": _dump(events), "gaps": _dump(gaps), "silences": signals.silences(sig),
@@ -144,7 +144,7 @@ def resolve(ctx: Run, models) -> dict:
     if seen:
         data = ctx.files.read(f"{ctx.files.run}/index.npz")
         items, events, notes = investigate(items, ctx.words(), mentions, events, ctx.files.frame, ctx.last_frame,
-                                           FrameIndex.load(data) if data else None, models)
+                                           FrameIndex.load(data) if data else None, models, ctx.event["title"])
     return {"items": _dump(items), "events": _dump(events), "notes": notes}
 
 
