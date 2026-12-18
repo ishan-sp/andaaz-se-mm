@@ -23,6 +23,7 @@ REGION = "ap-south-1"
 # Inference profile ids the code calls, and the models behind them.
 FAST_MODEL = "in.anthropic.claude-haiku-4-5-20251001-v1:0"
 VISION_MODEL = "global.anthropic.claude-sonnet-4-6"
+EMBED_MODEL = "amazon.titan-embed-image-v1"
 FOUNDATION = ["anthropic.claude-haiku-4-5-20251001-v1:0", "anthropic.claude-sonnet-4-6"]
 ROUTES = [("POST", "/recipes"), ("GET", "/recipes"), ("GET", "/recipes/{id}"),
            ("POST", "/recipes/{id}/process"), ("POST", "/recipes/{id}/answers"), ("DELETE", "/recipes/{id}"),
@@ -117,6 +118,7 @@ class AndaazStack(Stack):
         )
         bucket.grant_read(media, "raw/*")
         bucket.grant_put(media, "work/*")
+        bucket.grant_read(media, "work/*")  # a retry checks whether its work is already done
 
         job_arn = f"arn:aws:transcribe:{REGION}:{self.account}:transcription-job/andaaz-*"
         transcribe_start = core("TranscribeStart", "andaaz.workflow.handle_transcribe_start")
@@ -129,20 +131,35 @@ class AndaazStack(Stack):
         transcribe_check.add_to_role_policy(iam.PolicyStatement(
             actions=["transcribe:GetTranscriptionJob"], resources=[job_arn]))
 
-        understand = core("Understand", "andaaz.workflow.handle_understand", memory=1024, timeout=900,
-                          environment={"FAST_MODEL": FAST_MODEL, "VISION_MODEL": VISION_MODEL})
-        bucket.grant_read(understand, "work/*")
-        table.grant(understand, "dynamodb:Query", "dynamodb:UpdateItem")
-        understand.add_to_role_policy(iam.PolicyStatement(
-            actions=["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
-            resources=[f"arn:aws:bedrock:{REGION}:{self.account}:inference-profile/{FAST_MODEL}",
-                       f"arn:aws:bedrock:{REGION}:{self.account}:inference-profile/{VISION_MODEL}"]
-                      + [f"arn:aws:bedrock:*::foundation-model/{m}" for m in FOUNDATION]))
+        fast = [f"arn:aws:bedrock:{REGION}:{self.account}:inference-profile/{FAST_MODEL}",
+                f"arn:aws:bedrock:*::foundation-model/{FOUNDATION[0]}"]
+        sonnet = [f"arn:aws:bedrock:{REGION}:{self.account}:inference-profile/{VISION_MODEL}",
+                  f"arn:aws:bedrock:*::foundation-model/{FOUNDATION[1]}"]
+        embed = [f"arn:aws:bedrock:{REGION}::foundation-model/{EMBED_MODEL}"]
+
+        def engine(name: str, stage: str, models: list[str], *, memory: int = 1024, minutes: int = 10):
+            """One engine stage: reads and writes this recipe's work files, and may call only its own models."""
+            fn = core(name, "andaaz.workflow.handle_engine", memory=memory, timeout=minutes * 60,
+                      environment={"FAST_MODEL": FAST_MODEL, "VISION_MODEL": VISION_MODEL, "STAGE": stage})
+            bucket.grant_read(fn, "work/*")
+            bucket.grant_put(fn, "work/*")
+            fn.add_to_role_policy(iam.PolicyStatement(
+                actions=["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"], resources=models))
+            return fn
+
+        annotate = engine("Annotate", "speech", fast)
+        observe = engine("Observe", "vision", fast + embed, memory=1769, minutes=15)
+        resolve = engine("Resolve", "resolve", sonnet + embed)
+        measure = engine("Measure", "measure", sonnet)
+        compose = engine("Compose", "compose", sonnet)
+        table.grant(resolve, "dynamodb:UpdateItem")
+        table.grant(measure, "dynamodb:Query")
 
         publish = core("Publish", "andaaz.workflow.handle_publish")
         mark_failed = core("MarkFailed", "andaaz.workflow.handle_mark_failed")
         for fn in (publish, mark_failed):
             table.grant(fn, "dynamodb:UpdateItem")
+        bucket.grant_read(publish, "work/*")
 
         # --- state machine --------------------------------------------------------
         def step(name, fn, result_path):
@@ -155,22 +172,40 @@ class AndaazStack(Stack):
             "execution.$": "$$.Execution.Name"})
         prepare = step("Prepare", media, "$.prepared")
         start_job = step("StartTranscribe", transcribe_start, "$.transcribe")
-        wait = sfn.Wait(self, "WaitForTranscribe", time=sfn.WaitTime.duration(Duration.seconds(15)))
+        wait = sfn.Wait(self, "WaitForTranscribe", time=sfn.WaitTime.duration(Duration.seconds(10)))
         check = step("CheckTranscribe", transcribe_check, "$.transcribe")
-        understand_step = step("Understand", understand, "$.recipe")
-        understand_step.add_retry(errors=["ModelThrottledException", "ThrottlingException"],
-                                  interval=Duration.seconds(20), max_attempts=2, backoff_rate=2)
-        publish_step = step("Publish", publish, sfn.JsonPath.DISCARD)
-        for state in (prepare, start_job, check, understand_step, publish_step):
-            state.add_catch(failed, result_path="$.error")
 
-        definition = (begin.next(prepare).next(start_job).next(wait).next(check).next(
-            sfn.Choice(self, "Transcribed?")
-            .when(sfn.Condition.string_equals("$.transcribe.status", "COMPLETED"), understand_step.next(publish_step))
-            .otherwise(wait)))
+        def engine_step(name, fn):
+            state = step(name, fn, sfn.JsonPath.DISCARD)
+            state.add_retry(errors=["Rejected"], max_attempts=0)
+            state.add_retry(errors=[sfn.Errors.TASKS_FAILED], interval=Duration.seconds(10), max_attempts=1)
+            return state
+
+        speech, watch = engine_step("Annotate", annotate), engine_step("Observe", observe)
+        # Losing one half still leaves a recipe. Resolve fails only if both are missing.
+        no_speech, no_video = sfn.Pass(self, "SpeechUnavailable"), sfn.Pass(self, "VideoUnavailable")
+        for state in (start_job, check, speech):
+            state.add_catch(no_speech, result_path=sfn.JsonPath.DISCARD)
+        watch.add_catch(no_video, result_path=sfn.JsonPath.DISCARD)
+        transcribed = sfn.Condition.string_equals("$.transcribe.status", "COMPLETED")
+        listen = (sfn.Choice(self, "HasSound?")
+                  .when(sfn.Condition.boolean_equals("$.prepared.hasAudio", True), start_job)
+                  .otherwise(speech))
+        start_job.next(sfn.Choice(self, "AlreadyTranscribed?").when(transcribed, speech).otherwise(wait))
+        wait.next(check).next(sfn.Choice(self, "Transcribed?").when(transcribed, speech).otherwise(wait))
+        both = sfn.Parallel(self, "ListenAndWatch", result_path=sfn.JsonPath.DISCARD)
+        both.branch(listen).branch(watch)
+
+        rest = [engine_step("Resolve", resolve), engine_step("Measure", measure), engine_step("Compose", compose),
+                step("Publish", publish, sfn.JsonPath.DISCARD)]
+        for state in (prepare, both, *rest):
+            state.add_catch(failed, result_path="$.error")
+        definition = begin.next(prepare).next(both)
+        for state in rest:
+            definition = definition.next(state)
         machine = sfn.StateMachine(
             self, "Pipeline", definition_body=sfn.DefinitionBody.from_chainable(definition),
-            timeout=Duration.minutes(30),
+            timeout=Duration.minutes(60),
             logs=sfn.LogOptions(destination=log_group("PipelineLogs"), level=sfn.LogLevel.ERROR,
                                 include_execution_data=False))
         machine.metric_failed(period=Duration.minutes(5)).create_alarm(

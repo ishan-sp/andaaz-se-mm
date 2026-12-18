@@ -16,8 +16,8 @@ def _model(env: str, default: str, max_tokens: int) -> BedrockModel:
                         boto_client_config=RETRIES)
 
 
-def fast() -> BedrockModel:
-    return _model("FAST_MODEL", FAST_DEFAULT, 8000)
+def fast(max_tokens: int = 8000) -> BedrockModel:
+    return _model("FAST_MODEL", FAST_DEFAULT, max_tokens)
 
 
 def vision(max_tokens: int = 1500) -> BedrockModel:

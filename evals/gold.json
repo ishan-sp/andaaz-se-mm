@@ -9,5 +9,9 @@
     {"kind": "spoken_quantity", "first_word": 46, "last_word": 47, "amount": 5, "unit": "minutes"},
     {"kind": "gesture", "first_word": 48, "last_word": 49},
     {"kind": "spoken_quantity", "first_word": 56, "last_word": 57, "amount": 5, "unit": "minutes"}
+  ],
+  "additions": [
+    {"ingredient": "ghee", "start": 8.0, "end": 8.5},
+    {"ingredient": "carrot", "start": 11.0, "end": 17.0}
   ]
 }

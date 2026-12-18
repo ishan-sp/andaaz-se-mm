@@ -1,0 +1,35 @@
+"""Decides what is worth asking. Ranked by how much the answer changes the recipe."""
+from .contracts import AskDadi, Event, Item
+
+MAX_QUESTIONS = 7
+
+
+def build(items: list[Item], events: list[Event]) -> list[AskDadi]:
+    """Pure: asking again after a correction gives the questions that are still open."""
+    when = {e.id: e for e in events}
+    ranked: list[tuple[float, float, AskDadi]] = []
+
+    def ask(item: Item, kind: str, weight: float, prompt: str, **extra):
+        ranked.append((-weight, item.start, AskDadi(
+            id=f"q-{item.id}-{kind}", kind=kind, item_id=item.id, prompt=prompt, start=item.start, end=item.end,
+            **extra)))
+
+    for item in items:
+        if item.rejected:
+            continue
+        if not item.name:
+            if item.event_ids or item.mention_ids:
+                ask(item, "what_was_this", 3.0, "What did she add here?")
+            continue
+        if item.polarity == "not_added":
+            continue
+        unsure = item.group == "silent" and item.confidence < 0.75
+        if not item.certain and (unsure or item.conflict == "She also said not to add this."):
+            ask(item, "was_it_added", 2.5, f"Did she add {item.name} here?", options=["Yes", "No"])
+        if item.ambiguous_with and not item.certain:
+            options = [e for e in [*item.event_ids, *item.ambiguous_with] if e in when]
+            ask(item, "which_one", 1.5, f"Which moment is the {item.name}?", options=options)
+        if item.included and item.quantity.source == "unknown":
+            ask(item, "amount", 2.0, f"How much {item.name} did she add here?", suggestion=item.suggestion)
+    ranked.sort(key=lambda row: (row[0], row[1], row[2].id))
+    return [q for _, _, q in ranked[:MAX_QUESTIONS]]

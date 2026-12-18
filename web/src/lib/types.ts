@@ -11,6 +11,7 @@ export interface Ingredient {
   name: string;
   quantity: Quantity;
   cue_id?: string | null;
+  typical?: string | null; // a usual amount for this dish, not from this video
 }
 
 export interface Step {

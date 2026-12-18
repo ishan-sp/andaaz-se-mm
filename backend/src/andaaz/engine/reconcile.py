@@ -1,0 +1,199 @@
+"""Joins what was said with what was seen. Pure code: same input, same answer."""
+import math
+import re
+
+from ..contracts import Quantity
+from .contracts import Event, Item, Mention
+
+ACCEPT = 0.25  # weakest score that still counts as the same moment
+MARGIN = 0.15  # a win narrower than this is a guess, so it is marked
+REPEAT_S = 10.0  # pours this close together are one addition
+
+ALIASES = {alias: name for name, aliases in {
+    "milk": "doodh dudh", "sugar": "cheeni chini shakkar", "ghee": "clarified butter", "carrot": "gajar",
+    "cardamom": "elaichi", "salt": "namak", "water": "pani paani", "khoya": "mawa khoa", "cashew": "kaju",
+    "almond": "badam", "raisin": "kishmish", "saffron": "kesar", "pistachio": "pista", "jaggery": "gud gur",
+    "turmeric": "haldi", "cumin": "jeera zeera", "coriander": "dhania", "onion": "pyaz pyaaz", "tomato": "tamatar",
+    "chilli": "chili mirch", "ginger": "adrak", "garlic": "lahsun", "oil": "tel", "yogurt": "dahi curd yoghurt",
+    "flour": "atta maida", "semolina": "suji sooji rava", "rice": "chawal",
+}.items() for alias in ([aliases] if name == "ghee" else aliases.split())}
+LOOKS = {name.replace("_", " "): look for look, names in {
+    "white liquid": "milk cream yogurt", "white powder": "sugar salt flour milk_powder",
+    "clear liquid": "water", "fat": "ghee oil butter", "nuts": "cashew almond pistachio raisin nut dry_fruit",
+    "pale solid": "khoya paneer", "small spice": "cardamom cumin saffron",
+    "powdered spice": "turmeric chilli coriander garam_masala cardamom_powder",
+}.items() for name in names.split()}
+DESCRIPTORS = {"grated", "chopped", "sliced", "crushed", "fresh", "hot", "warm", "cold", "powdered", "ground", "whole",
+               "diced", "shredded", "roasted", "boiled", "some", "the", "more"}
+
+
+def canonical(name: str | None) -> str | None:
+    if not name:
+        return None
+    words = [w for w in re.findall(r"[^\W\d_]+", name.lower()) if w not in DESCRIPTORS]
+    text = " ".join(words)
+    if not text or text in {"unknown", "unclear", "something", "ingredient", "none", "null"}:
+        return None
+    for candidate in (text, text.removesuffix("s"), text.removesuffix("es")):
+        if candidate in ALIASES:
+            return ALIASES[candidate]
+        if candidate in LOOKS or candidate in ALIASES.values():
+            return candidate
+    return text[:-1] if text.endswith("s") and not text.endswith("ss") and len(text) > 3 else text
+
+
+def identity(mention: Mention, event: Event) -> float:
+    said, seen = canonical(mention.ingredient), canonical(event.ingredient)
+    if said is None:
+        return 0.0
+    if seen is None:  # something went in, but the video alone cannot say what
+        return 0.5
+    if said == seen:
+        return 1.0
+    if set(said.split()) & set(seen.split()):
+        return 0.8
+    look = LOOKS.get(said)
+    return 0.5 if look and look == LOOKS.get(seen) else 0.0
+
+
+def gap(mention: Mention, event: Event) -> float:
+    """Seconds from the words to the event. Negative means the event came first."""
+    if event.start > mention.end:
+        return event.start - mention.end
+    if event.end < mention.start:
+        return event.end - mention.start
+    return 0.0
+
+
+def time_prior(tense: str, d: float) -> float:
+    if tense == "now":
+        return math.exp(-((d / 4) ** 2) / 2)
+    if tense == "upcoming":
+        return math.exp(-max(d, 0) / 45) if d >= -2 else 0.0
+    if d > 2:
+        return 0.0
+    decay = math.exp(-abs(d) / 180)
+    return max(0.3, decay) if tense == "afterthought" else decay
+
+
+def score(mention: Mention, event: Event) -> float:
+    same = identity(mention, event)
+    prior = time_prior(mention.tense, gap(mention, event))
+    if same >= 0.8:  # the model may tag the tense wrongly; a sure name still deserves a (marked) look
+        prior = max(prior, 0.3)
+    return same * prior * (0.5 + 0.5 * event.confidence)
+
+
+def _assign(mentions: list[Mention], events: list[Event]) -> dict[str, str]:
+    """Stable matching. An event holds several mentions only if they name the same ingredient."""
+    table = {m.id: sorted(((score(m, e), e.id) for e in events), key=lambda x: (-x[0], x[1])) for m in mentions}
+    by_id = {m.id: m for m in mentions}
+    held: dict[str, list[tuple[float, str]]] = {}
+    queue = [m.id for m in mentions]
+    turn = dict.fromkeys(queue, 0)
+    while queue:
+        mid = queue.pop(0)
+        while turn[mid] < len(table[mid]):
+            s, eid = table[mid][turn[mid]]
+            turn[mid] += 1
+            if s < ACCEPT:
+                turn[mid] = len(table[mid])
+                break
+            rivals = held.setdefault(eid, [])
+            if not rivals or canonical(by_id[rivals[0][1]].ingredient) == canonical(by_id[mid].ingredient):
+                rivals.append((s, mid))
+                break
+            if s > max(r[0] for r in rivals):
+                queue += [r[1] for r in rivals]
+                held[eid] = [(s, mid)]
+                break
+    return {mid: eid for eid, rows in held.items() for _, mid in rows}
+
+
+def _heard(mentions: list[Mention]) -> tuple[Quantity, str | None]:
+    amounts = []
+    for m in mentions:
+        if m.heard and m.heard not in amounts:
+            amounts.append(m.heard)
+    if len(amounts) == 1:
+        return amounts[0], None
+    return Quantity(source="unknown"), "She said two different amounts." if amounts else None
+
+
+def _polarity(mentions: list[Mention]) -> str:
+    kinds = {m.polarity for m in mentions}
+    return "optional" if kinds == {"optional"} else "added"
+
+
+def reconcile(mentions: list[Mention], events: list[Event]) -> list[Item]:
+    said = [m for m in mentions if m.kind == "ingredient" and m.polarity != "not_added"]
+    denied = [m for m in mentions if m.kind == "ingredient" and m.polarity == "not_added"]
+    adds = sorted((e for e in events if e.kind == "add"), key=lambda e: (e.start, e.id))
+    chosen = _assign(said, adds)
+    by_event = {e.id: [m for m in said if chosen.get(m.id) == e.id] for e in adds}
+    items: list[Item] = []
+
+    for e in adds:
+        ms = by_event[e.id]
+        quantity, conflict = _heard(ms)
+        rivals = []
+        for m in ms:
+            own = score(m, e)
+            rivals += [o.id for o in adds if o.id != e.id and score(m, o) >= ACCEPT and own - score(m, o) < MARGIN]
+            # Accepted only because the name fits: the timing disagrees, so say so.
+            if time_prior(m.tense, gap(m, e)) < 0.1:
+                conflict = conflict or "The words and the video disagree about when."
+        name = canonical(ms[0].ingredient) if ms else canonical(e.ingredient)
+        items.append(Item(id="", group="matched" if ms else "silent", name=name, start=e.start, end=e.end,
+                          mention_ids=[m.id for m in ms], event_ids=[e.id], confidence=e.confidence,
+                          polarity=_polarity(ms) if ms else "added", quantity=quantity, conflict=conflict,
+                          ambiguous_with=sorted(set(rivals))))
+
+    items = _merge_repeats(items)
+
+    for m in said:
+        if m.id in chosen:
+            continue
+        name = canonical(m.ingredient)
+        home = min((i for i in items if i.name == name and i.name), key=lambda i: abs(i.start - m.start), default=None)
+        if home and (m.heard is None or home.quantity == m.heard):  # repeats something already placed
+            home.mention_ids.append(m.id)
+            continue
+        items.append(Item(id="", group="unseen", name=name, start=m.start, end=m.end, mention_ids=[m.id],
+                          polarity=m.polarity, quantity=m.heard or Quantity(source="unknown")))
+
+    for m in denied:
+        name = canonical(m.ingredient)
+        for i in items:
+            if name and i.name == name:
+                i.conflict = "She also said not to add this."
+        items.append(Item(id="", group="unseen", name=name, start=m.start, end=m.end, mention_ids=[m.id],
+                          polarity="not_added"))
+
+    return number(items)
+
+
+def number(items: list[Item]) -> list[Item]:
+    items.sort(key=lambda i: (i.start, i.end, i.mention_ids, i.event_ids))
+    for n, item in enumerate(items, 1):
+        item.id = f"i{n}"
+    return items
+
+
+def _merge_repeats(items: list[Item]) -> list[Item]:
+    out: list[Item] = []
+    for item in items:
+        last = next((i for i in reversed(out) if i.name == item.name), None)
+        if (last and item.name and item.group == "silent" and item.start - last.end <= REPEAT_S) or (
+                last and item.name and last.group == "silent" and item.start - last.end <= REPEAT_S):
+            if last.group == "silent" and item.group == "matched":
+                last.group, last.quantity, last.conflict = "matched", item.quantity, item.conflict
+                last.polarity, last.ambiguous_with = item.polarity, item.ambiguous_with
+            last.end = max(last.end, item.end)
+            last.confidence = max(last.confidence, item.confidence)
+            last.event_ids += item.event_ids
+            last.mention_ids += item.mention_ids
+            last.ambiguous_with = [e for e in last.ambiguous_with if e not in last.event_ids]
+        else:
+            out.append(item)
+    return out

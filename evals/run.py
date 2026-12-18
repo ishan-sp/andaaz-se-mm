@@ -1,57 +1,43 @@
-"""Score a saved cue/reading result against independently annotated word spans."""
-
+"""Score a saved engine timeline against labels made by hand before the engine ran."""
 import argparse
 import json
 from pathlib import Path
 
+SLACK_S = 1.0  # a label and an event this close are the same moment
 
-def score(gold: list[dict], predictions: list[dict]) -> dict:
-    remaining = predictions.copy()
-    matched = covered = comparable = measured = 0
-    for label in gold:
-        overlaps = [
-            row for row in remaining
-            if row["kind"] == label["kind"]
-            and row["first_word"] <= label["last_word"]
-            and label["first_word"] <= row["last_word"]
-        ]
-        quantity = {}
-        if overlaps:
-            row = max(overlaps, key=lambda row: min(row["last_word"], label["last_word"])
-                      - max(row["first_word"], label["first_word"]))
-            remaining.remove(row)
-            matched += 1
-            quantity = row.get("quantity") or {}
-        if "amount" in label:
-            measured += 1
-            if quantity.get("source") not in (None, "unknown") and quantity.get("unit") == label["unit"]:
-                comparable += 1
-                covered += quantity["low"] <= label["amount"] <= quantity["high"]
+
+def score(gold: dict, timeline: dict) -> dict:
+    left = [e for e in timeline["events"] if e["kind"] == "add"]
+    found = named = 0
+    for label in gold["additions"]:
+        hit = next((e for e in left if e["start"] <= label["end"] + SLACK_S and e["end"] >= label["start"] - SLACK_S), None)
+        if hit:
+            left.remove(hit)
+            found += 1
+            named += hit["ingredient"] == label["ingredient"]
+    times = [c for c in gold["cues"] if "amount" in c]
+    heard = [m["heard"] for label in times for m in timeline["mentions"] if m["heard"]
+             and m["first_word"] <= label["last_word"] and label["first_word"] <= m["last_word"]]
+    items = [i for i in timeline["items"] if not i["rejected"]]
     return {
-        "matched_cues": matched,
-        "gold_cues": len(gold),
-        "cue_recall": matched / len(gold) if gold else None,
-        "known_gold_amounts": measured,
-        "comparable_amounts": comparable,
-        "range_coverage": covered / comparable if comparable else None,
+        "additions_found": f"{found}/{len(gold['additions'])}",
+        "additions_named": f"{named}/{len(gold['additions'])}",
+        "extra_additions": len(left),
+        "spoken_times_exact": f"{sum(h['low'] == h['high'] == 5 and h['unit'] == 'min' for h in heard)}/{len(times)}",
+        "ingredients": {i["name"] or "?": i["quantity"]["source"] for i in items},
+        "cost_usd": round(sum(timeline["coverage"]["cost_usd"].values()), 4),
+        "seconds_by_stage": timeline["coverage"]["seconds"],
     }
 
 
 def main():
+    here = Path(__file__).parent
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("predictions", type=Path, nargs="?", default=Path(__file__).with_name("observed.json"),
-                        help="JSON with cues, ingredient_sources and processing_seconds")
-    parser.add_argument("--gold", type=Path, default=Path(__file__).with_name("gold.json"))
+    parser.add_argument("timeline", type=Path, nargs="?", default=here / "observed.json")
+    parser.add_argument("--gold", type=Path, default=here / "gold.json")
     args = parser.parse_args()
-    gold = json.loads(args.gold.read_text())
-    predictions = json.loads(args.predictions.read_text())
-    metrics = score(gold["cues"], predictions["cues"])
-    sources = predictions["ingredient_sources"]
-    print(json.dumps({
-        **metrics,
-        "ingredient_unknown_share": sources.count("unknown") / len(sources) if sources else None,
-        "processing_seconds": predictions["processing_seconds"],
-    }, indent=2))
+    gold, timeline = (json.loads(p.read_text(encoding="utf-8")) for p in (args.gold, args.timeline))
+    print(json.dumps(score(gold, timeline), indent=2))
 
 
 if __name__ == "__main__":

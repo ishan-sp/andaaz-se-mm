@@ -1,0 +1,273 @@
+import random
+
+import pytest
+
+from andaaz.contracts import Quantity, StepSpan, Word
+from andaaz.engine import audit, corrections, questions
+from andaaz.engine.contracts import Correction, Event, Mention, RawRecipe, Timeline
+from andaaz.engine.reconcile import canonical, reconcile
+from andaaz.engine.view import TimelineView
+
+HEARD = Quantity(source="heard", low=2, high=2, unit="tbsp")
+
+
+def mention(id, t, name="ghee", tense="now", polarity="added", heard=None, kind="ingredient"):
+    return Mention(id=id, kind=kind, first_word=0, last_word=0, start=t, end=t + 0.5, quote=f"quote {id}",
+                   ingredient=name, tense=tense, polarity=polarity, heard=heard)
+
+
+def event(id, t, name="ghee", confidence=0.9, kind="add", length=1.0, look=""):
+    return Event(id=id, kind=kind, start=t, end=t + length, ingredient=name, confidence=confidence, look=look,
+                 frames=[t])
+
+
+def groups(items):
+    return {(i.name, i.group) for i in items}
+
+
+# --- reconcile -----------------------------------------------------------------------
+
+def test_words_and_action_at_the_same_time_match():
+    [item] = reconcile([mention("m1", 10)], [event("e1", 11)])
+    assert (item.group, item.mention_ids, item.event_ids, item.start) == ("matched", ["m1"], ["e1"], 11)
+
+
+def test_an_afterthought_is_matched_backwards():
+    [item] = reconcile([mention("m1", 300, tense="afterthought")], [event("e1", 20)])
+    assert item.group == "matched" and item.start == 20
+
+
+def test_an_afterthought_never_matches_the_future():
+    items = reconcile([mention("m1", 20, name="sugar", tense="earlier")], [event("e1", 60, name=None)])
+    assert {i.group for i in items} == {"unseen", "silent"}
+
+
+def test_an_announcement_is_matched_forwards():
+    [item] = reconcile([mention("m1", 10, tense="upcoming")], [event("e1", 35)])
+    assert item.group == "matched"
+
+
+def test_a_silent_addition_is_kept():
+    assert groups(reconcile([], [event("e1", 5, name="salt")])) == {("salt", "silent")}
+
+
+def test_something_said_but_not_seen_is_kept():
+    assert groups(reconcile([mention("m1", 5, name="saffron")], [])) == {("saffron", "unseen")}
+
+
+def test_do_not_add_sugar_never_adds_sugar():
+    items = reconcile([mention("m1", 5, name="sugar", polarity="not_added")], [])
+    assert not any(i.included for i in items)
+
+
+def test_denied_but_seen_becomes_a_question():
+    events = [event("e1", 5, name="sugar")]
+    items = reconcile([mention("m1", 30, name="cheeni", polarity="not_added")], events)
+    assert "was_it_added" in {q.kind for q in questions.build(items, events)}
+
+
+def test_hindi_and_english_names_meet():
+    assert canonical("doodh") == canonical("Milk") == "milk"
+    assert canonical("grated carrots") == canonical("gajar") == "carrot"
+    assert canonical("milk powder") != "milk"
+
+
+def test_unnamed_action_takes_its_name_from_the_words():
+    [item] = reconcile([mention("m1", 10, name="cardamom")], [event("e1", 10, name=None)])
+    assert item.name == "cardamom"
+
+
+def test_two_names_do_not_share_one_action():
+    items = reconcile([mention("m1", 10, name="milk"), mention("m2", 10.2, name="sugar")], [event("e1", 10, name="milk")])
+    assert groups(items) == {("milk", "matched"), ("sugar", "unseen")}
+
+
+def test_a_close_call_is_marked_not_guessed():
+    items = reconcile([mention("m1", 100, tense="earlier")], [event("e1", 70), event("e2", 85)])
+    assert any(i.ambiguous_with for i in items)
+
+
+def test_two_pours_close_together_are_one_addition():
+    [item] = reconcile([mention("m1", 10)], [event("e1", 10), event("e2", 15)])
+    assert item.event_ids == ["e1", "e2"] and item.end == 16
+
+
+def test_two_different_spoken_amounts_are_not_picked_between():
+    other = Quantity(source="heard", low=5, high=5, unit="tbsp")
+    [item] = reconcile([mention("m1", 10, heard=HEARD), mention("m2", 10.5, heard=other)], [event("e1", 10)])
+    assert item.quantity.source == "unknown" and item.conflict
+
+
+# --- audit ---------------------------------------------------------------------------
+
+def plans():
+    return [audit.StepPlan(id="s1", start=0, end=5, reference_frame=5, item_ids=["i1"], doneness=["lal ho jaye"]),
+            audit.StepPlan(id="s2", start=5, end=9, reference_frame=9, time_ids=["m4"])]
+
+
+def raw(one="Add {item:i1}.", two="Cook for {time:m4}.", look="Turns red"):
+    return RawRecipe(steps=[{"id": "s1", "text": one, "look_for": look}, {"id": "s2", "text": two}])
+
+
+def test_clean_text_passes():
+    assert audit.audit(raw(), plans()) == []
+
+
+@pytest.mark.parametrize("bad", [
+    {"one": "Add 2 tbsp {item:i1}."}, {"one": "Add two spoons of {item:i1}."}, {"one": "Add ghee."},
+    {"one": "Add {item:i1} and {item:i9}."}, {"two": "Cook for five minutes."}, {"two": "Cook for {time:m9}."},
+    {"look": "After 5 minutes"}, {"one": "Add {item:i1} {oops}."}, {"two": "  "},
+])
+def test_anything_without_evidence_is_caught(bad):
+    assert audit.audit(raw(**bad), plans())
+
+
+def test_code_written_fallback_always_passes_its_own_audit():
+    assert audit.audit(audit.fallback(plans()), plans()) == []
+
+
+# --- the timeline: random kitchens ----------------------------------------------------
+
+NAMES = ["ghee", "milk", "sugar", "carrot", "cardamom", "doodh", None]
+TENSES = ["now", "upcoming", "earlier", "afterthought"]
+
+
+def kitchen(seed):
+    r = random.Random(seed)
+    duration = r.uniform(5, 1200)
+    words, t = [], 0.0
+    while t < duration - 1 and len(words) < 60:
+        t += r.uniform(0, duration / 40)
+        end = min(t + r.uniform(0.05, 0.8), duration)
+        if t < end:
+            words.append(Word(i=len(words), text="w", start=t, end=end, confidence=1))
+        t = end
+    mentions = []
+    for n in range(r.randint(0, 12) if words else 0):
+        w = r.choice(words)
+        kind = r.choice(["ingredient"] * 4 + ["doneness", "duration"])
+        mentions.append(Mention(
+            id=f"m{n}", kind=kind, first_word=w.i, last_word=w.i, start=w.start, end=w.end, quote="q",
+            ingredient=r.choice(NAMES), tense=r.choice(TENSES),
+            polarity=r.choice(["added"] * 4 + ["not_added", "optional"]), heard=r.choice([None, None, HEARD])))
+    events = []
+    for n in range(r.randint(0, 12)):
+        a = r.uniform(0, duration)
+        events.append(Event(id=f"e{n}", kind=r.choice(["add", "add", "stir", "state_change"]), start=a,
+                            end=min(duration, a + r.uniform(0, 8)), ingredient=r.choice(NAMES),
+                            confidence=r.random(), frames=[a]))
+    spans = []
+    if words and r.random() < 0.7:
+        marks = sorted(r.sample(range(len(words)), min(len(words), r.randint(1, 5))))
+        marks[0] = 0
+        spans = [StepSpan(id="x", first_word=a, last_word=b - 1) for a, b in zip(marks, [*marks[1:], len(words)])]
+    items = reconcile(mentions, events)
+    p = audit.plan_steps(spans, words, mentions, events, items, duration, max(0, int(duration * 2) - 1) / 2)
+    return r, Timeline(title="t", duration=duration, mode="full", words=words, mentions=mentions, events=events,
+                       items=items, steps=audit.written(audit.fallback(p), p), questions=questions.build(items, events),
+                       silences=[(x, x + 0.3) for x in sorted(r.uniform(0, duration - 0.3) for _ in range(5))])
+
+
+def random_edit(r, tl):
+    ids = [i.id for i in tl.items] or ["i0"]
+    a, b = sorted(r.uniform(0, tl.duration) for _ in range(2))
+    item = r.choice(tl.items) if tl.items else None
+    return Correction(op=r.choice(["set_amount", "confirm", "reject", "rename", "retime", "choose_event", "merge", "add"]),
+                      item_id=r.choice(ids), name="jaggery", low=1, high=2, unit="cup", start=a, end=b,
+                      other_id=r.choice([*(item.ambiguous_with if item else []), *ids]))
+
+
+@pytest.mark.parametrize("block", range(4))
+def test_promises_hold_for_random_kitchens(block):
+    for seed in range(block * 500, block * 500 + 500):
+        r, tl = kitchen(seed)
+        assert audit.problems(audit.enforce(tl)) == [], seed
+        assert kitchen(seed)[1] == tl, seed
+        history = [tl]
+        for _ in range(4):
+            try:
+                history.append(corrections.apply(history[-1], random_edit(r, history[-1])))
+            except corrections.CorrectionError:
+                continue
+        last = history[-1]
+        assert audit.problems(last) == [], seed
+        for n, past in enumerate(history):  # every earlier version can be reached again
+            again = corrections.as_of(last, n)
+            assert (again.items, again.questions) == (past.items, past.questions), seed
+        assert corrections.redo(corrections.undo(last)) == last or not last.log, seed
+
+        view = TimelineView(last)
+        recipe = view.recipe()
+        assert len(recipe.ingredients) == len(view.state_at(last.duration)), seed
+        cited = [c for s in recipe.steps for c in s.cue_ids]
+        assert not recipe.steps or sorted(cited) == sorted(i.cue_id for i in recipe.ingredients), seed
+        assert not any("{" in s.instruction for s in recipe.steps), seed
+        for preset in ("full", "compact", "ingredients", "doneness"):
+            cuts = view.edit_list(preset).cuts
+            assert all(0 <= c.start < c.end <= last.duration for c in cuts), (seed, preset)
+            assert all(a.end < b.start for a, b in zip(cuts, cuts[1:])), (seed, preset)
+            edges = [t for c in cuts for t in (c.start, c.end)]
+            assert not any(w.start < t < w.end for t in edges for w in last.words), (seed, preset)
+
+
+# --- view and corrections, one behaviour at a time -------------------------------------
+
+@pytest.fixture
+def tl():
+    mentions = [mention("m1", 10, heard=HEARD), mention("m2", 30, name="milk")]
+    events = [event("e1", 11), event("e2", 31, name="milk"), event("e3", 50, name="sugar"),
+              event("e4", 60, name=None, kind="state_change")]
+    items = reconcile(mentions, events)
+    p = audit.plan_steps([], [], mentions, events, items, 90, 89.5)
+    return Timeline(title="Halwa", duration=90, mode="full", mentions=mentions, events=events, items=items,
+                    steps=audit.written(audit.fallback(p), p), questions=questions.build(items, events))
+
+
+def test_moving_through_the_video(tl):
+    v = TimelineView(tl)
+    assert [i.name for i in v.state_at(40)] == ["ghee", "milk"]
+    assert v.next(12).id == "e2" and v.previous(40).id == "e2" and v.next(99) is None
+    assert v.next(0, "state_change").id == "e4"
+    assert v.find("doodh")[0].start == 31 and v.find("paneer") == []
+    assert v.at(11.5).event_ids == ["e1"] and v.at(-5).t == 0 and v.at(999).t == 90
+
+
+def test_evidence_says_why(tl):
+    e = TimelineView(tl).evidence("i1")
+    assert e.quotes == ["quote m1"] and e.frames == [11] and "in her words" in e.why
+
+
+def test_answers_change_the_text_and_can_be_undone(tl):
+    milk = TimelineView(tl).find("milk")[0].id
+    new = corrections.apply(tl, Correction(op="set_amount", item_id=milk, low=1, high=2, unit="litre"))
+    text = " ".join(s.instruction for s in TimelineView(new).recipe().steps)
+    assert "1–2 litre milk" in text and "2 tbsp ghee" in text
+    assert f"q-{milk}-amount" not in {q.id for q in new.questions}
+    assert corrections.undo(new).items == tl.items
+
+
+def test_a_rejected_item_leaves_the_recipe_and_its_step(tl):
+    sugar = TimelineView(tl).find("sugar")[0].id
+    recipe = TimelineView(corrections.apply(tl, Correction(op="reject", item_id=sugar))).recipe()
+    assert "sugar" not in str(recipe.model_dump())
+
+
+def test_bad_edits_are_refused(tl):
+    for c in (Correction(op="reject", item_id="i99"), Correction(op="set_amount", item_id="i1", low=3, high=1, unit="g"),
+              Correction(op="add", name="salt", start=10, end=500), Correction(op="merge", item_id="i1", other_id="i1"),
+              Correction(op="choose_event", item_id="i1", other_id="e3")):
+        with pytest.raises(corrections.CorrectionError):
+            corrections.apply(tl, c)
+
+
+def test_a_forged_amount_is_removed_before_publishing(tl):
+    tl.items[1].quantity = Quantity(source="seen", low=1, high=1, unit="cup")
+    assert audit.enforce(tl).items[1].quantity.source == "unknown"
+
+
+def test_a_habit_needs_two_answers_in_the_same_unit():
+    s = [{"low": 1, "high": 2, "unit": "tbsp"}]
+    assert corrections.usual(s) is None and corrections.usual([]) is None
+    assert corrections.usual([*s, {"low": 2, "high": 3, "unit": "tbsp"}]).low == 1.5
+    assert corrections.usual([*s, {"low": 1, "high": 1, "unit": "cup"}]) is None
+    assert corrections.habit_key("थोड़ा सा", "Ghee") == "CAL#थोड़ा-सा#ghee"

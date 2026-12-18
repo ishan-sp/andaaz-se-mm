@@ -67,6 +67,7 @@ class Ingredient(BaseModel):
     name: str
     quantity: Quantity
     cue_id: str | None = None
+    typical: str | None = None  # a usual amount for this dish, not from this video
 
 
 class Step(BaseModel):

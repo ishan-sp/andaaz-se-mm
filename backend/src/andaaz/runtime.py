@@ -1,15 +1,17 @@
-"""Amazon Bedrock AgentCore entry point: the same understand step, hosted as an agent runtime."""
+"""Amazon Bedrock AgentCore entry point: every engine stage in one process. Needs Prepare and Transcribe first."""
 import os
 
 from bedrock_agentcore.runtime import BedrockAgentCoreApp
 
-from .workflow import understand
+from .engine import stages
+from .engine.view import TimelineView
 
 app = BedrockAgentCoreApp()
 
 
-def run(payload: dict, s3) -> dict:
-    return understand(payload, s3, os.environ["MEDIA_BUCKET"])
+def run(payload: dict, s3, **options) -> dict:
+    files = stages.Files(s3, os.environ["MEDIA_BUCKET"], payload)
+    return TimelineView(stages.run_all(stages.Run(files, payload, **options))).recipe().model_dump(mode="json")
 
 
 @app.entrypoint

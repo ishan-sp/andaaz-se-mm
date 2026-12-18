@@ -1,19 +1,20 @@
 import json
-from pathlib import Path
+from decimal import Decimal
+from types import SimpleNamespace
 
 import boto3
 import pytest
 from botocore.exceptions import ClientError
 from moto import mock_aws
 
-from andaaz import pipeline, workflow
+from andaaz import workflow
 from andaaz.api.store import RecipeStore
-from andaaz.contracts import Ingredient, Quantity, Recipe
+from andaaz.contracts import Quantity, Recipe
+from andaaz.engine import corrections, stages
+from andaaz.engine.contracts import Item, Timeline, WrittenStep
+from tests.kitchen import RID, SUB, kitchen
 
-SUB, RID = "u-1", "r-1"
-EVENT = {"sub": SUB, "recipeId": RID, "title": "Halwa", "languages": ["hi-IN", "en-IN"],
-         "execution": "r-1-abc", "prepared": {"duration": 8.7}}
-FIXTURE = Path(__file__).parent / "fixtures" / "transcribe.json"
+KEY = {"PK": f"USER#{SUB}", "SK": f"RECIPE#{RID}"}
 
 
 class FakeTranscribe:
@@ -29,53 +30,33 @@ class FakeTranscribe:
         return {"TranscriptionJob": {"TranscriptionJobStatus": self.status, "FailureReason": "bad audio"}}
 
 
-def test_transcribe_start_names_the_job_after_the_execution():
+@pytest.fixture
+def world():
+    event, s3 = kitchen()
+    return event, stages.Files(s3, "bucket", event)
+
+
+def test_transcribe_start_names_the_job_after_the_execution(world):
+    event, files = world
     client = FakeTranscribe()
-    out = workflow.transcribe_start(EVENT, client, "bucket")
-    assert out == {"jobName": "andaaz-r-1-abc"}
+    assert workflow.transcribe_start(event, client, files) == {"jobName": "andaaz-r-1-abc", "status": "IN_PROGRESS"}
     assert client.params["TranscriptionJobName"] == "andaaz-r-1-abc"
-    assert client.params["OutputKey"] == f"work/{SUB}/{RID}/transcript.json"
+    assert client.params["OutputKey"] == f"work/{SUB}/{RID}/{files.run}/transcript.json"
 
 
-def test_transcribe_start_is_safe_to_retry():
-    assert workflow.transcribe_start(EVENT, FakeTranscribe(conflict=True), "bucket") == {"jobName": "andaaz-r-1-abc"}
+def test_transcribe_start_is_safe_to_retry(world):
+    event, files = world
+    assert workflow.transcribe_start(event, FakeTranscribe(conflict=True), files)["status"] == "IN_PROGRESS"
+    files.write(f"{files.run}/transcript.json", b"{}")
+    client = FakeTranscribe()
+    assert workflow.transcribe_start(event, client, files)["status"] == "COMPLETED" and client.params is None
 
 
-def test_transcribe_check_reports_status_and_raises_on_failure():
-    assert workflow.transcribe_check({**EVENT, "transcribe": {"jobName": "j"}}, FakeTranscribe("COMPLETED")) == {
-        "jobName": "j", "status": "COMPLETED"}
+def test_transcribe_check_reports_status_and_raises_on_failure(world):
+    event = {**world[0], "transcribe": {"jobName": "j"}}
+    assert workflow.transcribe_check(event, FakeTranscribe("COMPLETED")) == {"jobName": "j", "status": "COMPLETED"}
     with pytest.raises(RuntimeError, match="bad audio"):
-        workflow.transcribe_check({**EVENT, "transcribe": {"jobName": "j"}}, FakeTranscribe("FAILED"))
-
-
-class FakeS3:
-    def get_object(self, Bucket, Key):
-        data = FIXTURE.read_bytes() if Key.endswith("transcript.json") else b"jpg:" + Key.encode()
-        return {"Body": type("B", (), {"read": lambda self: data, "close": lambda self: None})()}
-
-
-def test_understand_loads_words_and_frames_for_this_recipe(monkeypatch):
-    seen = {}
-
-    def fake_run(words, duration, frames, measures, title):
-        seen.update(n=len(words), duration=duration, title=title, frame=frames(1.0), measures=measures)
-        return Recipe(title=title, ingredients=[], steps=[])
-
-    monkeypatch.setattr(pipeline, "run_agents", fake_run)
-    out = workflow.understand(EVENT, FakeS3(), "bucket", {"katori": 180})
-    assert seen == {"n": 27, "duration": 8.7, "title": "Halwa",
-                     "frame": b"jpg:work/u-1/r-1/frames/000001000.jpg", "measures": {"katori": 180}}
-    assert out["title"] == "Halwa"
-
-
-def test_understand_fails_clearly_when_nobody_speaks(monkeypatch):
-    class Silent(FakeS3):
-        def get_object(self, Bucket, Key):
-            data = json.dumps({"results": {"items": []}}).encode()
-            return {"Body": type("B", (), {"read": lambda self: data, "close": lambda self: None})()}
-
-    with pytest.raises(pipeline.NoSpeech):
-        workflow.understand(EVENT, Silent(), "bucket")
+        workflow.transcribe_check(event, FakeTranscribe("FAILED"))
 
 
 @pytest.fixture
@@ -87,70 +68,100 @@ def table():
                             AttributeDefinitions=[{"AttributeName": "PK", "AttributeType": "S"},
                                                   {"AttributeName": "SK", "AttributeType": "S"}],
                             BillingMode="PAY_PER_REQUEST")
-        t.put_item(Item={"PK": f"USER#{SUB}", "SK": f"RECIPE#{RID}", "status": "PROCESSING", "version": 0,
-                         "attempt": "abc", "title": "Halwa", "languages": ["hi-IN"]})
+        t.put_item(Item={**KEY, "status": "PROCESSING", "version": 0, "attempt": "abc", "title": "Halwa",
+                         "languages": ["hi-IN"]})
         yield t
 
 
 def item(table):
-    return table.get_item(Key={"PK": f"USER#{SUB}", "SK": f"RECIPE#{RID}"}).get("Item")
+    return table.get_item(Key=KEY).get("Item")
 
 
-RECIPE = Recipe(title="Halwa", ingredients=[Ingredient(name="ghee", quantity=Quantity(source="unknown"))], steps=[])
+@pytest.fixture
+def done(world):
+    event, files = world
+    files.write("timeline.json", Timeline(
+        title="Halwa", duration=20, mode="full", items=[Item(id="i1", group="unseen", name="ghee", start=1, end=2)],
+        steps=[WrittenStep(id="s1", text="Add {item:i1}.", start=0, end=5)]).model_dump_json().encode())
+    return event, files
 
 
-def test_publish_stores_the_recipe_the_api_reads(table):
-    workflow.publish({**EVENT, "recipe": RECIPE.model_dump(mode="json")}, table)
+def test_publish_stores_the_recipe_the_api_reads(table, done):
+    event, files = done
+    workflow.publish(event, table, files)
     stored = item(table)
     assert stored["status"] == "READY" and stored["version"] == 0 and "startPending" not in stored
-    assert Recipe.model_validate_json(stored["recipe"]) == RECIPE
+    recipe = Recipe.model_validate_json(stored["recipe"])
+    assert recipe.steps[0].instruction == "Add ghee." and recipe.ingredients[0].cue_id == "i1"
 
 
-def test_understand_records_stage_and_passes_only_owners_measures(table, monkeypatch):
+def test_publish_does_not_bring_back_a_deleted_recipe(table, done):
+    table.delete_item(Key=KEY)
+    workflow.publish(done[0], table, done[1])
+    assert item(table) is None
+
+
+@pytest.mark.parametrize("change,value", [("deleting", True), ("attempt", "new")])
+def test_publish_leaves_a_deleted_or_restarted_recipe_alone(table, done, change, value):
+    table.update_item(Key=KEY, UpdateExpression="SET #c = :v", ExpressionAttributeNames={"#c": change},
+                      ExpressionAttributeValues={":v": value})
+    workflow.publish(done[0], table, done[1])
+    assert item(table)["status"] == "PROCESSING"
+
+
+def test_mark_failed_unlocks_the_recipe_for_another_try(table, world):
+    workflow.mark_failed({**world[0], "error": {"Error": "RuntimeError", "Cause": "secret " * 100}}, table)
+    stored = item(table)
+    assert stored["status"] == "FAILED" and stored["failure"] == "RuntimeError" and "startPending" not in stored
+
+
+def test_mark_failed_keeps_the_plain_reason_when_we_turn_a_video_down(table, world):
+    cause = json.dumps({"errorMessage": "This file has no video in it.", "errorType": "Rejected"})
+    workflow.mark_failed({**world[0], "error": {"Error": "Rejected", "Cause": cause}}, table)
+    assert item(table)["failure"] == "This file has no video in it."
+
+
+def test_mark_failed_leaves_a_deleted_recipe_deleted(table, world):
+    table.delete_item(Key=KEY)
+    workflow.mark_failed({**world[0], "error": {}}, table)
+    assert item(table) is None
+
+
+def test_measure_gets_only_the_owners_measures_and_habits(table, world, monkeypatch):
+    event, files = world
     store = RecipeStore(table)
     store.save_measure(SUB, "katori", 150)
     store.save_measure("other-user", "spoon", 20)
+    for low in (1, 2):
+        corrections.learn(table, SUB, "thoda sa", "ghee", Quantity(source="confirmed", low=low, high=3, unit="tbsp"))
+        corrections.learn(table, "other-user", "itna", "milk", Quantity(source="confirmed", low=9, high=9, unit="cup"))
+    seen = {}
+
+    def stage(run):
+        seen.update(measures=run.measures, ghee=run.usual("thoda sa", "ghee"), milk=run.usual("itna", "milk"))
+        return {"cost_usd": 0.1, "seconds": 1, "items": ["not passed on"]}
+
+    monkeypatch.setitem(stages.ORDER, "measure", stage)
+    monkeypatch.setenv("STAGE", "measure")
     monkeypatch.setattr(workflow, "_table", lambda: table)
-    monkeypatch.setattr(workflow, "_aws", lambda service: FakeS3())
-    monkeypatch.setenv("MEDIA_BUCKET", "bucket")
-
-    def understand(event, s3, bucket, measures):
-        assert measures == {"katori": 150}
-        assert item(table)["stage"] == "UNDERSTAND"
-        return RECIPE.model_dump()
-
-    monkeypatch.setattr(workflow, "understand", understand)
-    assert workflow.handle_understand(EVENT, None)["title"] == "Halwa"
+    monkeypatch.setattr(workflow, "_files", lambda e: files)
+    out = workflow.handle_engine(event, SimpleNamespace(get_remaining_time_in_millis=lambda: 600000))
+    assert out == {"cost_usd": 0.1, "seconds": 1}
+    assert seen["measures"] == {"katori": 150} and seen["ghee"].low == 1.5 and seen["milk"] is None
+    assert isinstance(table.get_item(Key={"PK": f"USER#{SUB}", "SK": "CAL#thoda-sa#ghee"})["Item"]["samples"][0]["low"],
+                      Decimal)
 
 
-def test_publish_does_not_bring_back_a_deleted_recipe(table):
-    table.delete_item(Key={"PK": f"USER#{SUB}", "SK": f"RECIPE#{RID}"})
-    workflow.publish({**EVENT, "recipe": RECIPE.model_dump(mode="json")}, table)
-    assert item(table) is None
+def test_only_confirmed_amounts_are_learned(table):
+    with pytest.raises(corrections.CorrectionError):
+        corrections.learn(table, SUB, "thoda sa", "ghee", Quantity(source="seen", low=1, high=2, unit="tbsp"))
 
 
-def test_publish_does_not_overwrite_a_recipe_being_deleted(table):
-    table.update_item(Key={"PK": f"USER#{SUB}", "SK": f"RECIPE#{RID}"}, UpdateExpression="SET deleting = :y",
-                      ExpressionAttributeValues={":y": True})
-    workflow.publish({**EVENT, "recipe": RECIPE.model_dump(mode="json")}, table)
-    assert item(table)["status"] == "PROCESSING"
-
-
-def test_an_old_execution_cannot_publish_into_a_new_retry(table):
-    table.update_item(Key={"PK": f"USER#{SUB}", "SK": f"RECIPE#{RID}"},
-                      UpdateExpression="SET attempt = :attempt", ExpressionAttributeValues={":attempt": "new"})
-    workflow.publish({**EVENT, "recipe": RECIPE.model_dump(mode="json")}, table)
-    assert item(table)["status"] == "PROCESSING"
-
-
-def test_mark_failed_unlocks_the_recipe_for_another_try(table):
-    workflow.mark_failed({**EVENT, "error": {"Error": "RuntimeError", "Cause": "x" * 500}}, table)
-    stored = item(table)
-    assert stored["status"] == "FAILED" and "startPending" not in stored
-    assert len(stored["failure"]) <= 200
-
-
-def test_mark_failed_leaves_a_deleted_recipe_deleted(table):
-    table.delete_item(Key={"PK": f"USER#{SUB}", "SK": f"RECIPE#{RID}"})
-    workflow.mark_failed({**EVENT, "error": {}}, table)
-    assert item(table) is None
+def test_screen_progress_moves_when_resolving_starts(table, world, monkeypatch):
+    event, files = world
+    monkeypatch.setitem(stages.ORDER, "resolve", lambda run: {"cost_usd": 0, "seconds": 0})
+    monkeypatch.setenv("STAGE", "resolve")
+    monkeypatch.setattr(workflow, "_table", lambda: table)
+    monkeypatch.setattr(workflow, "_files", lambda e: files)
+    workflow.handle_engine(event, SimpleNamespace(get_remaining_time_in_millis=lambda: 600000))
+    assert item(table)["stage"] == "UNDERSTAND"
