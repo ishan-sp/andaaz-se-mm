@@ -1,13 +1,16 @@
-import type { Recipe } from "./types";
+import type { Change, Story } from "./story";
 
 export const sampleRecipeId = "sample";
+/** The server started by `python -m andaaz.local`. Never part of a production build. */
+export const localApi: string | undefined = import.meta.env.DEV ? import.meta.env.VITE_LOCAL_API : undefined;
 export const fixtureEnabled = import.meta.env.VITE_USE_FIXTURE !== "false";
 export const awsConfig = {
-  apiUrl: import.meta.env.VITE_API_URL?.replace(/\/+$/, ""),
+  apiUrl: (localApi ?? import.meta.env.VITE_API_URL)?.replace(/\/+$/, ""),
   userPoolId: import.meta.env.VITE_USER_POOL_ID,
   userPoolClientId: import.meta.env.VITE_USER_POOL_CLIENT_ID,
 };
-export const liveConfigured = Boolean(awsConfig.apiUrl && awsConfig.userPoolId && awsConfig.userPoolClientId);
+export const liveConfigured = Boolean(localApi
+  || awsConfig.apiUrl && awsConfig.userPoolId && awsConfig.userPoolClientId);
 
 export interface RecipeSummary {
   recipeId: string;
@@ -15,51 +18,43 @@ export interface RecipeSummary {
   status: "CREATED" | "PROCESSING" | "FAILED" | "READY";
 }
 
-export interface ReadyRecipe {
-  status: "READY";
-  recipe: Recipe;
-  version: number;
-  proxyUrl?: string;
-  frameUrls?: Record<string, string>;
-}
+export type ProcessingStage = "PREPARE" | "TRANSCRIBE" | "UNDERSTAND" | "MEASURE" | "COMPOSE";
 
-export type ProcessingStage = "PREPARE" | "TRANSCRIBE" | "UNDERSTAND";
-export interface AnswerInput {
-  questionId: string;
-  low: number;
-  high: number;
-  unit: string;
-  version: number;
+export interface RecipeState {
+  status: "CREATED" | "PROCESSING" | "FAILED" | "READY";
+  title?: string;
+  stage?: ProcessingStage;
+  startedAt?: string;
+  reason?: string;
 }
 
 export class RecipeApiError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly story?: Story) {
     super(message);
   }
 }
 
-type RecipeResult =
-  | ReadyRecipe
-  | { status: "CREATED" | "PROCESSING" | "FAILED"; title?: string; stage?: ProcessingStage }
-  | null;
-
-let editedSample: ReadyRecipe | undefined;
+async function token() {
+  if (localApi) return "local";
+  const { fetchAuthSession } = await import("aws-amplify/auth");
+  const found = (await fetchAuthSession()).tokens?.accessToken;
+  if (!found) throw new RecipeApiError(401, "Sign in again to continue.");
+  return found.toString();
+}
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!liveConfigured) throw new Error("Recipe service isn’t connected.");
-  const { fetchAuthSession } = await import("aws-amplify/auth");
-  const token = (await fetchAuthSession()).tokens?.accessToken;
-  if (!token) throw new RecipeApiError(401, "Sign in again to continue.");
+  const bearer = await token();
   const response = await fetch(`${awsConfig.apiUrl}${path}`, {
     ...init,
     headers: {
-      Authorization: `Bearer ${token.toString()}`,
+      Authorization: `Bearer ${bearer}`,
       ...(init.body ? { "Content-Type": "application/json" } : {}),
     },
   });
   if (!response.ok) {
     const error = await response.json().catch(() => null);
-    throw new RecipeApiError(response.status, error?.message || "The request failed. Try again.");
+    throw new RecipeApiError(response.status, error?.message || "The request failed. Try again.", error?.story);
   }
   return (response.status === 204 ? undefined : await response.json()) as T;
 }
@@ -121,70 +116,42 @@ export function compareCookingPhoto(id: string, stepId: string, imageBase64: str
   );
 }
 
-export async function getRecipe(id: string): Promise<RecipeResult> {
-  if (!fixtureEnabled) {
-    try {
-      return await request<RecipeResult>(recipePath(id));
-    } catch (error) {
-      if (error instanceof RecipeApiError && error.status === 404) return null;
-      throw error;
-    }
+export async function getRecipe(id: string): Promise<RecipeState | null> {
+  if (fixtureEnabled) {
+    const states: Record<string, RecipeState["status"]> = {
+      [sampleRecipeId]: "READY", "sample-processing": "PROCESSING", "sample-failed": "FAILED",
+    };
+    return states[id] ? { status: states[id] } : null;
   }
-
-  switch (id) {
-    case sampleRecipeId: {
-      if (editedSample) return editedSample;
-      const { default: recipe } = await import("./fixture.json");
-      return {
-        status: "READY",
-        recipe: recipe as Recipe,
-        version: 0,
-        proxyUrl: import.meta.env.VITE_SAMPLE_PROXY_URL || undefined,
-      };
-    }
-    case "sample-processing":
-      return { status: "PROCESSING" };
-    case "sample-failed":
-      return { status: "FAILED" };
-    default:
-      return null;
+  try {
+    return await request<RecipeState>(recipePath(id));
+  } catch (error) {
+    if (error instanceof RecipeApiError && error.status === 404) return null;
+    throw error;
   }
 }
 
-export async function answerRecipe(id: string, input: AnswerInput, before?: ReadyRecipe): Promise<ReadyRecipe> {
-  if (!fixtureEnabled && liveConfigured) {
-    const updated = await request<{ recipe: Recipe; version: number }>(`${recipePath(id)}/answers`, {
-      method: "POST", body: JSON.stringify(input),
-    });
-    return { ...before, ...updated, status: "READY" };
-  }
-  const loaded = await getRecipe(id);
-  if (loaded?.status !== "READY") throw new RecipeApiError(404, "Recipe not found.");
+export async function getStory(id: string): Promise<Story> {
+  if (fixtureEnabled) return (await import("./fixture.json")).default as Story;
+  return request<Story>(`${recipePath(id)}/story`);
+}
 
-  const current = editedSample ?? loaded;
-  if (input.version !== current.version) {
-    throw new RecipeApiError(409, "The recipe changed. Review the latest amounts before trying again.");
-  }
-  const unit = input.unit.trim();
-  if (!unit || unit.length > 40 || !Number.isFinite(input.low) || !Number.isFinite(input.high)
-    || input.low < 0 || input.high < input.low) {
-    throw new RecipeApiError(400, "Enter a valid amount and unit.");
-  }
-  const question = current.recipe.questions.find((entry) => entry.id === input.questionId);
-  if (!question) throw new RecipeApiError(404, "Question not found.");
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  editedSample = {
-    ...current,
-    version: current.version + 1,
-    recipe: {
-      ...current.recipe,
-      ingredients: current.recipe.ingredients.map((ingredient) =>
-        ingredient.cue_id === question.cue_id && ingredient.quantity.source === "unknown"
-          ? { ...ingredient, quantity: { source: "confirmed", low: input.low, high: input.high, unit } }
-          : ingredient,
-      ),
-      questions: current.recipe.questions.filter((entry) => entry.id !== question.id),
-    },
-  };
-  return editedSample;
+/** Sends one change. The key makes it safe to try again when the reply was lost. */
+export async function changeStory(id: string, version: number, change: Change, key: string): Promise<Story> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await request<Story>(`${recipePath(id)}/edits`, {
+        method: "POST", body: JSON.stringify({ version, key, ...change }),
+      });
+    } catch (error) {
+      const lost = !(error instanceof RecipeApiError) || error.status >= 500;
+      if (!lost || attempt === 2) {
+        throw lost && !(error instanceof RecipeApiError)
+          ? new Error("Couldn’t reach the recipe service. Your change isn’t saved yet.") : error;
+      }
+      await pause(600 * (attempt + 1));
+    }
+  }
 }

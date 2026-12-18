@@ -27,16 +27,26 @@ it("uses Cognito bearer tokens and treats missing recipes as empty", async () =>
     expect.objectContaining({ headers: expect.objectContaining({ Authorization: "Bearer test-token" }) }));
 });
 
-it("posts versioned answers and preserves the current signed media URL", async () => {
-  const { answerRecipe } = await liveApi();
-  const recipe = { title: "Halwa", ingredients: [], steps: [], questions: [] };
-  const fetch = vi.fn().mockResolvedValue(Response.json({ recipe, version: 3 }));
+it("sends a change again with the same key when the reply is lost", async () => {
+  vi.useFakeTimers();
+  const { changeStory } = await liveApi();
+  const fetch = vi.fn().mockRejectedValueOnce(new TypeError("network")).mockResolvedValue(Response.json({ version: 3 }));
   vi.stubGlobal("fetch", fetch);
-  const input = { questionId: "q1", low: 1, high: 1, unit: "spoon", version: 2 };
-  const before = { status: "READY" as const, recipe, version: 2, proxyUrl: "https://video.example/proxy" };
-  await expect(answerRecipe("my-recipe", input, before)).resolves.toEqual({ ...before, version: 3 });
-  expect(fetch).toHaveBeenCalledWith("https://recipes.example/recipes/my-recipe/answers",
-    expect.objectContaining({ method: "POST", body: JSON.stringify(input) }));
+  const result = changeStory("my-recipe", 2, { action: "undo" }, "key-00001");
+  await vi.runAllTimersAsync();
+  await expect(result).resolves.toEqual({ version: 3 });
+  const bodies = fetch.mock.calls.map(([, init]) => JSON.parse(init.body));
+  expect(bodies).toEqual(Array(2).fill({ version: 2, key: "key-00001", action: "undo" }));
+  vi.useRealTimers();
+});
+
+it("does not repeat a refused change, and keeps the latest recipe it was given", async () => {
+  const { changeStory } = await liveApi();
+  const fetch = vi.fn().mockResolvedValue(Response.json({ message: "Changed.", story: { version: 5 } }, { status: 409 }));
+  vi.stubGlobal("fetch", fetch);
+  await expect(changeStory("my-recipe", 2, { action: "undo" }, "key-00001"))
+    .rejects.toMatchObject({ status: 409, message: "Changed.", story: { version: 5 } });
+  expect(fetch).toHaveBeenCalledOnce();
 });
 
 it("puts the S3 policy fields before the file and reports upload progress", async () => {

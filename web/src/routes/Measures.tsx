@@ -13,6 +13,7 @@ export function Measures() {
       cache.setQueryData<{ measures: Record<string, number> }>(["measures"], (previous) => ({
         measures: { ...previous?.measures, [result.name]: result.millilitres },
       }));
+      void cache.invalidateQueries({ queryKey: ["story"] }); // amounts in her measures change too
       setName("");
       setMillilitres("");
     },

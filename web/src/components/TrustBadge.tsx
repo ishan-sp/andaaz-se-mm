@@ -1,4 +1,4 @@
-import type { Source } from "../lib/types";
+import type { Source } from "../lib/story";
 
 const labels: Record<Source, string> = {
   heard: "Heard",

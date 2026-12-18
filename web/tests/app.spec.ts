@@ -1,4 +1,10 @@
 import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+
+const title = "Gajar ka halwa (sample data)";
+const live = "http://127.0.0.1:4174";
+const sample = JSON.parse(readFileSync(new URL("../src/lib/fixture.json", import.meta.url), "utf8"));
 
 test("keyboard navigation opens the sample and cooks step by step", async ({ page }) => {
   await page.goto("/");
@@ -9,19 +15,22 @@ test("keyboard navigation opens the sample and cooks step by step", async ({ pag
 
   await page.getByRole("link", { name: "Open the sample recipe" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "Gajar ka halwa (sample data)" })).toBeVisible();
-  await expect(page.getByText("Unknown", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
   await page.getByRole("link", { name: "Cook along" }).click();
-  await expect(page.getByText("Step 1 of 3")).toBeVisible();
+  await expect(page.getByText("Step 1 of 5")).toBeVisible();
   await expect(page.getByRole("button", { name: "Previous" })).toBeDisabled();
-  await page.getByRole("button", { name: "Start timer" }).click();
-  await expect(page.getByRole("timer")).toHaveText("5:00");
   await page.getByRole("button", { name: "Next step" }).click();
-  await expect(page.getByText("Step 2 of 3")).toBeVisible();
-  await expect(page.getByRole("timer")).toHaveCount(0);
-  await expect(page.getByText(/No pool of milk/)).toBeVisible();
-  await page.getByRole("button", { name: "Next step" }).click();
-  await page.getByRole("link", { name: "Back to recipe", exact: true }).click();
+  await page.getByRole("button", { name: "Start 5 min timer" }).click();
+  await expect(page.getByRole("timer")).toHaveText(/^(5:00|4:59)$/);
+  await page.getByRole("button", { name: "2×" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("6–8 cup carrot");
+  await page.reload();
+  await expect(page.getByText("Step 2 of 5")).toBeVisible();
+  await expect(page.getByRole("timer")).toHaveText(/^4:5/);
+  for (let n = 0; n < 3; n += 1) await page.getByRole("button", { name: "Next step" }).click();
+  await page.getByRole("button", { name: "Finish cooking" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Taste it");
+  await page.getByRole("link", { name: "Back to recipe" }).first().click();
   await expect(page).toHaveURL(/\/recipes\/sample$/);
 });
 
@@ -44,7 +53,7 @@ test("the 360 px recording form requires a video, language and consent", async (
   await expect(submit).toBeEnabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   await submit.click();
-  await expect(page.getByRole("heading", { name: "Gajar ka halwa (sample data)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
   await expect(page.getByText(/Your video was not uploaded/)).toBeVisible();
 });
 
@@ -68,34 +77,90 @@ test("a pending fixture shows a loading message before the recipe", async ({ pag
   });
   await page.goto("/recipes/sample");
   try {
-    await expect(page.getByRole("status")).toContainText("Loading recipe");
+    await expect(page.getByRole("status", { name: "Loading recipe" })).toBeVisible();
   } finally {
     releaseFixture();
   }
-  await expect(page.getByRole("heading", { name: "Gajar ka halwa (sample data)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
 });
 
 test("fixture mode can be turned off without showing sample data as live", async ({ page }) => {
-  await page.goto("http://127.0.0.1:4174/recipes/sample");
+  await page.goto(`${live}/recipes/sample`);
   await expect(page.getByRole("alert")).toContainText("Recipe service isn’t connected");
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Gajar ka halwa (sample data)" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: title })).toHaveCount(0);
 });
 
-test("Ask Dadi confirms an amount and updates the recipe", async ({ page }) => {
+test("the sample shows evidence and search, but cannot be changed", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/recipes/sample");
-  const card = page.getByRole("form", { name: "How much cardamom did she add here?" });
-  await expect(card.getByRole("button", { name: "Save amount" })).toBeDisabled();
-  await card.getByLabel("Amount", { exact: true }).fill("1");
-  await card.getByLabel("Up to (optional)").fill("2");
-  await card.getByRole("button", { name: "pinch" }).click();
-  await expect(card.getByLabel("Unit", { exact: true })).toHaveValue("pinch");
-  await card.getByRole("button", { name: "Save amount" }).click();
-  await expect(page.getByRole("status")).toContainText("Amount confirmed");
-  const cardamom = page.getByRole("term").filter({ hasText: "cardamom" }).locator("..");
-  await expect(cardamom).toContainText("1–2 pinch");
-  await expect(cardamom).toContainText("Confirmed");
-  await expect(card).toHaveCount(0);
+  await page.getByRole("searchbox").fill("doodh");
+  await expect(page.locator(".line:not(.dim)")).toHaveCount(1);
+  await page.getByRole("button", { name: "2 tbsp ghee" }).press("Enter");
+  const sheet = page.getByRole("dialog", { name: "ghee" });
+  await expect(sheet).toContainText("do chammach ghee");
+  await expect(sheet.getByRole("button", { name: /Save/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+});
+
+/** Pretends to be the API at the edge of the browser, so errors can be staged. */
+async function stage(page: Page, edit: (body: { version: number; key: string }, count: number) => { status: number; json: unknown } | "lost") {
+  const story = { ...sample, read_only: null };
+  let count = 0;
+  await page.route("**/src/lib/api.ts*", async (route) => { // point the app at a fake address, without sign-in
+    const response = await route.fetch();
+    const text = (await response.text()).replace(/export const localApi = [^;]+;/, `export const localApi = "${live}/fake";`);
+    await route.fulfill({ response, body: text });
+  });
+  await page.route("**/fake/**", async (route) => {
+    const url = route.request().url();
+    if (url.endsWith("/edits")) {
+      const result = edit(route.request().postDataJSON(), count += 1);
+      return result === "lost" ? route.abort() : route.fulfill(result);
+    }
+    return route.fulfill({ json: url.endsWith("/story") ? story : { status: "READY", title: story.title } });
+  });
+  await page.goto(`${live}/recipes/one`);
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  return story;
+}
+
+async function changeGhee(page: Page) {
+  await page.getByRole("button", { name: "2 tbsp ghee" }).click();
+  const sheet = page.getByRole("dialog", { name: "ghee" });
+  await sheet.getByText("Change the amount").click();
+  await sheet.getByLabel("Amount").fill("2 1/2");
+  await sheet.getByRole("button", { name: "Save 2½ tbsp" }).click();
+  return sheet;
+}
+
+test("a change that cannot be saved goes back, keeps what was typed and can be sent again", async ({ page }) => {
+  const keys: string[] = [];
+  await stage(page, ({ key }) => { keys.push(key); return "lost"; });
+  const sheet = await changeGhee(page);
+  await expect(sheet.locator("strong").first()).toHaveText("2½ tbsp"); // shown before the server answers
+  await expect(sheet.getByRole("status")).toContainText("isn’t saved yet");
+  await expect(sheet.locator("strong").first()).toHaveText("2 tbsp");
+  await expect(sheet.getByLabel("Amount")).toHaveValue("2 1/2");
+  await expect(sheet.getByRole("button", { name: "Try again" })).toBeVisible();
+  expect(keys).toHaveLength(3);
+  expect(new Set(keys).size).toBe(1);
+});
+
+test("a change made elsewhere shows the latest recipe and offers the edit again", async ({ page }) => {
+  const versions: number[] = [];
+  const latest = { ...sample, read_only: null, version: 7, title: "Changed elsewhere" };
+  await stage(page, ({ version }) => {
+    versions.push(version);
+    return versions.length === 1
+      ? { status: 409, json: { message: "This recipe changed on another device.", story: latest } }
+      : { status: 200, json: { ...latest, version: 8 } };
+  });
+  const sheet = await changeGhee(page);
+  await expect(sheet.getByRole("status")).toContainText("another device");
+  await sheet.getByRole("button", { name: "Try again" }).click();
+  await expect(sheet.getByRole("status")).toContainText("Saved");
+  expect(versions).toEqual([sample.version, 7]);
 });

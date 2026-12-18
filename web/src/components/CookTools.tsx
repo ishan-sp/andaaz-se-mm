@@ -1,49 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { compareCookingPhoto } from "../lib/api";
-import { timecode } from "./EvidencePlayer";
-
-export function CookTimer() {
-  const [minutes, setMinutes] = useState("5");
-  const [deadline, setDeadline] = useState<number>();
-  const [remaining, setRemaining] = useState<number>();
-
-  useEffect(() => {
-    if (!deadline) return;
-    const tick = window.setInterval(() => {
-      const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-      setRemaining(seconds);
-      if (!seconds) setDeadline(undefined);
-    }, 250);
-    return () => window.clearInterval(tick);
-  }, [deadline]);
-
-  return (
-    <form className="cook-tool" onSubmit={(event) => {
-      event.preventDefault();
-      if (deadline) return;
-      const seconds = Number(minutes) * 60;
-      if (!Number.isInteger(seconds) || seconds < 60 || seconds > 7200) return;
-      setRemaining(seconds);
-      setDeadline(Date.now() + seconds * 1000);
-    }}>
-      <h3>Step timer</h3>
-      <label className="field">
-        <span>Minutes</span>
-        <input type="number" min="1" max="120" required value={minutes} disabled={Boolean(deadline)}
-          onChange={(event) => setMinutes(event.target.value)} />
-      </label>
-      <div className="actions">
-        {deadline ? <button className="button secondary" type="button" onClick={() => {
-          setDeadline(undefined);
-          setRemaining(undefined);
-        }}>Reset timer</button> : <button className="button secondary" type="submit">Start timer</button>}
-        {remaining !== undefined && remaining > 0 && <span role="timer">{timecode(remaining)}</span>}
-      </div>
-      <p role="status">{remaining === 0 ? "Time’s up." : ""}</p>
-    </form>
-  );
-}
 
 async function readPhoto(file: File) {
   const bitmap = await createImageBitmap(file).catch(() => {

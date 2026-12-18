@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { createRecipe, deleteRecipe, fixtureEnabled, liveConfigured, sampleRecipeId, startRecipe, uploadVideo } from "../lib/api";
+import { createRecipe, deleteRecipe, fixtureEnabled, liveConfigured, localApi, sampleRecipeId, startRecipe, uploadVideo } from "../lib/api";
 
 const languages = [
   ["hi-IN", "Hindi"], ["en-IN", "English"], ["ta-IN", "Tamil"],
@@ -81,6 +81,8 @@ export function NewRecording() {
         <>
           {fixtureEnabled ? (
             <p className="notice">Preview mode. You can try this form without uploading your video.</p>
+          ) : localApi ? (
+            <p className="notice">Running on this computer. The video stays here, and only the saved clip becomes a recipe.</p>
           ) : (
             <p className="notice">Your video is uploaded privately to AWS. Selected frames may be processed outside India.</p>
           )}

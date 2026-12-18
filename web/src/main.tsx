@@ -10,7 +10,7 @@ import { NewRecording } from "./routes/NewRecording";
 import { RecipePage } from "./routes/RecipePage";
 import { RecipeLibrary } from "./routes/RecipeLibrary";
 import { Measures } from "./routes/Measures";
-import { fixtureEnabled, liveConfigured } from "./lib/api";
+import { fixtureEnabled, liveConfigured, localApi } from "./lib/api";
 
 const LiveAuth = lazy(() => import("./components/LiveAuth"));
 
@@ -75,7 +75,7 @@ function App() {
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={queryClient}>
     <BrowserRouter>
-      {!fixtureEnabled && liveConfigured ? (
+      {!fixtureEnabled && liveConfigured && !localApi ? (
         <Suspense fallback={<p className="page screen" role="status">Opening sign-in…</p>}>
           <LiveAuth><App /></LiveAuth>
         </Suspense>
