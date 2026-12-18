@@ -14,8 +14,11 @@ test("keyboard navigation opens the sample and cooks step by step", async ({ pag
   await page.getByRole("link", { name: "Cook along" }).click();
   await expect(page.getByText("Step 1 of 3")).toBeVisible();
   await expect(page.getByRole("button", { name: "Previous" })).toBeDisabled();
+  await page.getByRole("button", { name: "Start timer" }).click();
+  await expect(page.getByRole("timer")).toHaveText("5:00");
   await page.getByRole("button", { name: "Next step" }).click();
   await expect(page.getByText("Step 2 of 3")).toBeVisible();
+  await expect(page.getByRole("timer")).toHaveCount(0);
   await expect(page.getByText(/No pool of milk/)).toBeVisible();
   await page.getByRole("button", { name: "Next step" }).click();
   await page.getByRole("link", { name: "Back to recipe", exact: true }).click();

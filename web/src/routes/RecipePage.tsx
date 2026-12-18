@@ -2,19 +2,21 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { AskDadiCard } from "../components/AskDadiCard";
+import { CookTimer, PhotoCoach } from "../components/CookTools";
 import { EvidencePlayer } from "../components/EvidencePlayer";
 import type { EvidenceClip, EvidenceControls } from "../components/EvidencePlayer";
 import { IngredientList } from "../components/IngredientList";
 import { StepList } from "../components/StepList";
 import { answerRecipe, deleteRecipe, fixtureEnabled, getRecipe, RecipeApiError, sampleRecipeId, startRecipe } from "../lib/api";
-import type { AnswerInput, ReadyRecipe } from "../lib/api";
-import type { Recipe } from "../lib/types";
+import type { AnswerInput, ProcessingStage, ReadyRecipe } from "../lib/api";
 
-function CookSteps({ recipe, recipePath }: { recipe: Recipe; recipePath: string }) {
+function CookSteps({ data, recipePath, id }: { data: ReadyRecipe; recipePath: string; id: string }) {
   const [index, setIndex] = useState(0);
   const navigate = useNavigate();
+  const { recipe } = data;
   const step = recipe.steps[index];
   const last = index === recipe.steps.length - 1;
+  const reference = step && data.frameUrls?.[step.id];
 
   return (
     <section className="screen narrow">
@@ -38,6 +40,9 @@ function CookSteps({ recipe, recipePath }: { recipe: Recipe; recipePath: string 
               onClick={() => last ? navigate(recipePath) : setIndex(index + 1)}
             >{last ? "Finish cooking" : "Next step"}</button>
           </div>
+          <CookTimer key={step.id} />
+          {!fixtureEnabled && reference && step.look_for &&
+            <PhotoCoach key={step.id} recipeId={id} stepId={step.id} referenceUrl={reference} />}
         </>
       ) : <p className="notice">This recipe doesn’t have any cooking steps yet.</p>}
     </section>
@@ -82,7 +87,7 @@ export function RecipePage({ cook = false }: { cook?: boolean }) {
     );
   }
   if (query.data.status !== "READY" && !fixtureEnabled) {
-    return <LiveRecipeState key={id} id={id} status={query.data.status} syncError={query.isError} />;
+    return <LiveRecipeState key={id} id={id} status={query.data.status} stage={query.data.stage} syncError={query.isError} />;
   }
   if (query.data.status === "PROCESSING" || query.data.status === "CREATED") {
     return (
@@ -103,7 +108,7 @@ export function RecipePage({ cook = false }: { cook?: boolean }) {
   }
 
   if (!ready) return null;
-  if (cook) return <CookSteps key={id} recipe={ready.recipe} recipePath={recipePath} />;
+  if (cook) return <CookSteps key={id} id={id} data={ready} recipePath={recipePath} />;
 
   async function save(input: AnswerInput) {
     try {
@@ -121,10 +126,17 @@ export function RecipePage({ cook = false }: { cook?: boolean }) {
     deletion={fixtureEnabled ? undefined : <DeleteRecording id={id} />} />;
 }
 
-function LiveRecipeState({ id, status, syncError }: {
+const stageNames: Record<ProcessingStage, string> = {
+  PREPARE: "Preparing the video",
+  TRANSCRIBE: "Transcribing the commentary",
+  UNDERSTAND: "Turning the commentary and frames into a recipe",
+};
+
+function LiveRecipeState({ id, status, syncError, stage }: {
   id: string;
   status: "CREATED" | "PROCESSING" | "FAILED";
   syncError: boolean;
+  stage?: ProcessingStage;
 }) {
   const { state } = useLocation();
   const navigate = useNavigate();
@@ -144,6 +156,7 @@ function LiveRecipeState({ id, status, syncError }: {
           ? "The recipe couldn’t be prepared" : "Recording draft"}</h1>
         <p>{status === "PROCESSING" ? "We’ll check for your recipe every few seconds." : status === "FAILED"
           ? "You can retry processing or choose a shorter recording with clear speech." : "Start processing after the video has uploaded."}</p>
+        {status === "PROCESSING" && stage && <p>{stageNames[stage]}</p>}
       </div>
       {syncError && <p role="alert">Couldn’t check progress. We’ll try again shortly.</p>}
       {(start.error || state?.actionError) && <p role="alert">{start.error?.message ?? state.actionError}</p>}

@@ -62,15 +62,16 @@ def test_state_machine_runs_the_pipeline_with_a_time_limit_and_a_failure_path(te
 def test_every_recipe_route_exists_and_the_health_placeholder_is_gone(template):
     keys = {r["Properties"]["RouteKey"] for r in template.find_resources("AWS::ApiGatewayV2::Route").values()}
     assert keys == {"POST /recipes", "GET /recipes", "GET /recipes/{id}", "POST /recipes/{id}/process",
-                    "POST /recipes/{id}/answers", "DELETE /recipes/{id}"}
+                    "POST /recipes/{id}/answers", "DELETE /recipes/{id}", "POST /recipes/{id}/coach",
+                    "GET /measures", "PUT /measures/{name}"}
 
 
 def test_model_permissions_are_limited_to_the_two_models_in_use(template):
     statements = [s for p in template.find_resources("AWS::IAM::Policy").values()
                   for s in p["Properties"]["PolicyDocument"]["Statement"]]
     bedrock = [s for s in statements if "bedrock:InvokeModel" in str(s["Action"])]
-    assert len(bedrock) == 1
-    resources = str(bedrock[0]["Resource"])
+    assert len(bedrock) == 2
+    resources = str([s["Resource"] for s in bedrock])
     assert "claude-sonnet-4-6" in resources and "claude-haiku-4-5" in resources
     actions = [a for s in statements for a in ([s["Action"]] if isinstance(s["Action"], str) else s["Action"])]
     assert "bedrock:*" not in actions
@@ -90,3 +91,25 @@ def test_steps_receive_the_workflow_state_not_a_literal_string(template):
     machine = list(template.find_resources("AWS::StepFunctions::StateMachine").values())[0]
     definition = json.dumps(machine["Properties"]["DefinitionString"])
     assert '\\"Parameters\\":\\"$\\"' not in definition.replace(" ", "")
+
+
+def test_pipeline_failures_have_an_alarm_without_logging_execution_payloads(template):
+    template.has_resource_properties("AWS::CloudWatch::Alarm", {
+        "Namespace": "AWS/States", "MetricName": "ExecutionsFailed", "Threshold": 1,
+        "TreatMissingData": "notBreaching",
+    })
+    template.has_resource_properties("AWS::StepFunctions::StateMachine", {
+        "LoggingConfiguration": {"IncludeExecutionData": False, "Level": "ERROR"},
+    })
+
+
+def test_hosting_uses_its_own_origin_and_a_content_security_policy():
+    hosted = Template.from_stack(AndaazStack(cdk.App(context={"hosting": "true"}), "Hosted"))
+    hosted.resource_count_is("AWS::Amplify::App", 1)
+    hosted.has_resource_properties("AWS::Amplify::App", {
+        "CustomHeaders": Match.string_like_regexp("Content-Security-Policy"),
+    })
+    for kind in ("AWS::ApiGatewayV2::Api", "AWS::S3::Bucket"):
+        resources = hosted.find_resources(kind)
+        assert "localhost" not in str(resources)
+        assert "DefaultDomain" in str(resources)

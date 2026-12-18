@@ -9,6 +9,7 @@ import { Home } from "./routes/Home";
 import { NewRecording } from "./routes/NewRecording";
 import { RecipePage } from "./routes/RecipePage";
 import { RecipeLibrary } from "./routes/RecipeLibrary";
+import { Measures } from "./routes/Measures";
 import { fixtureEnabled, liveConfigured } from "./lib/api";
 
 const LiveAuth = lazy(() => import("./components/LiveAuth"));
@@ -54,6 +55,7 @@ function App() {
           <Route path="/" element={<Home />} />
           <Route path="/new" element={<NewRecording />} />
           {!fixtureEnabled && liveConfigured && <Route path="/recipes" element={<RecipeLibrary />} />}
+          {!fixtureEnabled && liveConfigured && <Route path="/measures" element={<Measures />} />}
           <Route path="/recipes/:id" element={<RecipePage />} />
           <Route path="/recipes/:id/cook" element={<RecipePage cook />} />
           <Route path="*" element={

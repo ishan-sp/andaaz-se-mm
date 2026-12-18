@@ -10,7 +10,10 @@ export function RecipeLibrary() {
     <section className="screen narrow">
       <h1>My recipes</h1>
       <p className="lede">Open a recording or add one to your collection.</p>
-      <Link className="button primary" to="/new">New recording</Link>
+      <div className="actions">
+        <Link className="button primary" to="/new">New recording</Link>
+        <Link className="button secondary" to="/measures">Dadi’s measures</Link>
+      </div>
       {query.isPending ? <p className="library-items" role="status">Loading recipes…</p>
         : query.isError ? (
           <div className="library-items" role="alert">

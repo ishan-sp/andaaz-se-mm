@@ -20,8 +20,10 @@ export interface ReadyRecipe {
   recipe: Recipe;
   version: number;
   proxyUrl?: string;
+  frameUrls?: Record<string, string>;
 }
 
+export type ProcessingStage = "PREPARE" | "TRANSCRIBE" | "UNDERSTAND";
 export interface AnswerInput {
   questionId: string;
   low: number;
@@ -38,7 +40,7 @@ export class RecipeApiError extends Error {
 
 type RecipeResult =
   | ReadyRecipe
-  | { status: "CREATED" | "PROCESSING" | "FAILED"; title?: string }
+  | { status: "CREATED" | "PROCESSING" | "FAILED"; title?: string; stage?: ProcessingStage }
   | null;
 
 let editedSample: ReadyRecipe | undefined;
@@ -101,6 +103,22 @@ export function startRecipe(id: string) {
 
 export function deleteRecipe(id: string) {
   return request<void>(recipePath(id), { method: "DELETE" });
+}
+
+export function listMeasures() {
+  return request<{ measures: Record<string, number> }>("/measures");
+}
+
+export function saveMeasure(name: string, millilitres: number) {
+  return request<{ name: string; millilitres: number }>(`/measures/${encodeURIComponent(name)}`, {
+    method: "PUT", body: JSON.stringify({ millilitres }),
+  });
+}
+
+export function compareCookingPhoto(id: string, stepId: string, imageBase64: string) {
+  return request<{ verdict: "ready" | "not_yet" | "cannot_tell"; advice: string }>(
+    `${recipePath(id)}/coach`, { method: "POST", body: JSON.stringify({ stepId, imageBase64 }) },
+  );
 }
 
 export async function getRecipe(id: string): Promise<RecipeResult> {

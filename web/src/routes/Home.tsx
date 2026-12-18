@@ -1,7 +1,24 @@
+import { Component, lazy, Suspense, useState } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { fixtureEnabled, sampleRecipeId } from "../lib/api";
 
+const KitchenScene = lazy(() => import("../components/KitchenScene"));
+
+class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    return this.state.failed ? <p className="scene-unavailable">3D is unavailable in this browser.</p> : this.props.children;
+  }
+}
+
 export function Home() {
+  const [scene, setScene] = useState(false);
   return (
     <div className="home">
       <section className="hero">
@@ -23,14 +40,27 @@ export function Home() {
             <span>Gajar ka halwa</span>
             <time className="tabular-nums" dateTime="PT1M12S">01:12</time>
           </div>
-          <div className="film-quote">
-            <blockquote lang="hi-Latn">“Thoda sa…”</blockquote>
-            <span className="cue-label">Amount unclear</span>
-          </div>
+          {scene ? (
+            <div className="kitchen-scene">
+              <SceneBoundary>
+                <Suspense fallback={<p className="scene-unavailable" role="status">Opening the 3D kitchen…</p>}>
+                  <KitchenScene />
+                </Suspense>
+              </SceneBoundary>
+            </div>
+          ) : (
+            <div className="film-quote">
+              <blockquote lang="hi-Latn">“Thoda sa…”</blockquote>
+              <span className="cue-label">Amount unclear</span>
+            </div>
+          )}
           <div className="filmstrip" aria-hidden="true">
             <span /><span /><span /><span /><span /><span /><span /><span /><span />
           </div>
           <figcaption>Sample cue · How much cardamom did she add here?</figcaption>
+          <button className="archive-link" type="button" onClick={() => setScene(!scene)}>
+            {scene ? "Back to the sample cue" : "Open the illustrated 3D kitchen"}
+          </button>
         </figure>
       </section>
       <ol className="method" aria-label="How it works">

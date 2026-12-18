@@ -1,6 +1,7 @@
 """DynamoDB storage for recipes and per-user processing limits."""
 
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from boto3.dynamodb.conditions import Key
 
@@ -36,12 +37,37 @@ class RecipeStore:
         return self.table.get_item(Key=recipe_key(sub, recipe_id), ConsistentRead=True).get("Item")
 
     def list(self, sub: str):
+        yield from self._list_prefix(sub, "RECIPE#")
+
+    def _list_prefix(self, sub: str, prefix: str):
         pages = self.client.get_paginator("query").paginate(
             TableName=self.table.name,
-            KeyConditionExpression=Key("PK").eq(f"USER#{sub}") & Key("SK").begins_with("RECIPE#"),
+            KeyConditionExpression=Key("PK").eq(f"USER#{sub}") & Key("SK").begins_with(prefix),
         )
         for page in pages:
             yield from page.get("Items", [])
+
+    def save_measure(self, sub: str, name: str, millilitres: float) -> None:
+        self.table.put_item(Item={
+            "PK": f"USER#{sub}", "SK": f"MEASURE#{name}", "millilitres": Decimal(str(millilitres)),
+        })
+
+    def measures(self, sub: str) -> dict[str, float]:
+        return {
+            item["SK"].removeprefix("MEASURE#"): float(item["millilitres"])
+            for item in self._list_prefix(sub, "MEASURE#")
+        }
+
+    def reserve_coaching(self, sub: str, day: str) -> None:
+        try:
+            self.table.update_item(
+                Key={"PK": f"USER#{sub}", "SK": f"COACH#{day}"},
+                ConditionExpression="attribute_not_exists(runs) OR runs < :limit",
+                UpdateExpression="ADD runs :one",
+                ExpressionAttributeValues={":limit": 5, ":one": 1},
+            )
+        except self.client.exceptions.ConditionalCheckFailedException as exc:
+            raise DailyLimit from exc
 
     def reserve_run(self, sub: str, recipe_id: str, day: str, attempt: str) -> None:
         quota_key = {"PK": f"USER#{sub}", "SK": f"RUNS#{day}"}
@@ -51,11 +77,11 @@ class RecipeStore:
                     "TableName": self.table.name,
                     "Key": recipe_key(sub, recipe_id),
                     "ConditionExpression": "#status IN (:created, :failed) AND attribute_not_exists(deleting)",
-                    "UpdateExpression": "SET #status = :processing, attempt = :attempt, startPending = :pending",
+                    "UpdateExpression": "SET #status = :processing, attempt = :attempt, startPending = :pending, stage = :prepare",
                     "ExpressionAttributeNames": {"#status": "status"},
                     "ExpressionAttributeValues": {
                         ":created": "CREATED", ":failed": "FAILED", ":processing": "PROCESSING",
-                        ":attempt": attempt, ":pending": True,
+                        ":attempt": attempt, ":pending": True, ":prepare": "PREPARE",
                     },
                 }},
                 {"Update": {

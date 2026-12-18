@@ -196,6 +196,22 @@ h3 { font-size: 1.22rem; line-height: 1.25; }
 .filmstrip span:nth-child(6) { background: var(--apricot); }
 
 .archive figcaption { color: var(--lilac); font-size: 0.85rem; margin-top: 1rem; }
+.archive-link {
+  min-height: 44px;
+  color: var(--apricot);
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.archive-link:focus-visible { outline-color: var(--apricot); }
+.kitchen-scene {
+  height: clamp(10rem, 24vw, 19rem);
+  margin-block: 0.85rem 0.6rem;
+  border: 1px solid #816890;
+  background: #291a36;
+}
+.scene-unavailable { padding: 1rem; }
 
 .method {
   display: grid;
@@ -377,6 +393,9 @@ legend { font-weight: 700; }
 
 .cook-step { margin-block: 1.25rem; }
 .cook-step h2 { margin-block: 0.55rem 1rem; }
+.cook-tool { display: grid; gap: 0.6rem; margin-top: 1.5rem; }
+.cook-tool .button { justify-self: start; }
+.cook-tool img { width: min(100%, 25rem); border-radius: 0.35rem; }
 .step-counter { font-weight: 700; color: var(--plum); }
 .state > p { margin-block: 1rem; }
 

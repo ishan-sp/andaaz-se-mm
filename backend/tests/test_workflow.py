@@ -7,6 +7,7 @@ from botocore.exceptions import ClientError
 from moto import mock_aws
 
 from andaaz import pipeline, workflow
+from andaaz.api.store import RecipeStore
 from andaaz.contracts import Ingredient, Quantity, Recipe
 
 SUB, RID = "u-1", "r-1"
@@ -50,20 +51,20 @@ def test_transcribe_check_reports_status_and_raises_on_failure():
 class FakeS3:
     def get_object(self, Bucket, Key):
         data = FIXTURE.read_bytes() if Key.endswith("transcript.json") else b"jpg:" + Key.encode()
-        return {"Body": type("B", (), {"read": lambda self: data})()}
+        return {"Body": type("B", (), {"read": lambda self: data, "close": lambda self: None})()}
 
 
 def test_understand_loads_words_and_frames_for_this_recipe(monkeypatch):
     seen = {}
 
     def fake_run(words, duration, frames, measures, title):
-        seen.update(n=len(words), duration=duration, title=title, frame=frames(1.0))
+        seen.update(n=len(words), duration=duration, title=title, frame=frames(1.0), measures=measures)
         return Recipe(title=title, ingredients=[], steps=[])
 
     monkeypatch.setattr(pipeline, "run_agents", fake_run)
-    out = workflow.understand(EVENT, FakeS3(), "bucket")
+    out = workflow.understand(EVENT, FakeS3(), "bucket", {"katori": 180})
     assert seen == {"n": 27, "duration": 8.7, "title": "Halwa",
-                    "frame": b"jpg:work/u-1/r-1/frames/000001000.jpg"}
+                     "frame": b"jpg:work/u-1/r-1/frames/000001000.jpg", "measures": {"katori": 180}}
     assert out["title"] == "Halwa"
 
 
@@ -71,7 +72,7 @@ def test_understand_fails_clearly_when_nobody_speaks(monkeypatch):
     class Silent(FakeS3):
         def get_object(self, Bucket, Key):
             data = json.dumps({"results": {"items": []}}).encode()
-            return {"Body": type("B", (), {"read": lambda self: data})()}
+            return {"Body": type("B", (), {"read": lambda self: data, "close": lambda self: None})()}
 
     with pytest.raises(pipeline.NoSpeech):
         workflow.understand(EVENT, Silent(), "bucket")
@@ -105,6 +106,23 @@ def test_publish_stores_the_recipe_the_api_reads(table):
     assert Recipe.model_validate_json(stored["recipe"]) == RECIPE
 
 
+def test_understand_records_stage_and_passes_only_owners_measures(table, monkeypatch):
+    store = RecipeStore(table)
+    store.save_measure(SUB, "katori", 150)
+    store.save_measure("other-user", "spoon", 20)
+    monkeypatch.setattr(workflow, "_table", lambda: table)
+    monkeypatch.setattr(workflow, "_aws", lambda service: FakeS3())
+    monkeypatch.setenv("MEDIA_BUCKET", "bucket")
+
+    def understand(event, s3, bucket, measures):
+        assert measures == {"katori": 150}
+        assert item(table)["stage"] == "UNDERSTAND"
+        return RECIPE.model_dump()
+
+    monkeypatch.setattr(workflow, "understand", understand)
+    assert workflow.handle_understand(EVENT, None)["title"] == "Halwa"
+
+
 def test_publish_does_not_bring_back_a_deleted_recipe(table):
     table.delete_item(Key={"PK": f"USER#{SUB}", "SK": f"RECIPE#{RID}"})
     workflow.publish({**EVENT, "recipe": RECIPE.model_dump(mode="json")}, table)
@@ -114,6 +132,13 @@ def test_publish_does_not_bring_back_a_deleted_recipe(table):
 def test_publish_does_not_overwrite_a_recipe_being_deleted(table):
     table.update_item(Key={"PK": f"USER#{SUB}", "SK": f"RECIPE#{RID}"}, UpdateExpression="SET deleting = :y",
                       ExpressionAttributeValues={":y": True})
+    workflow.publish({**EVENT, "recipe": RECIPE.model_dump(mode="json")}, table)
+    assert item(table)["status"] == "PROCESSING"
+
+
+def test_an_old_execution_cannot_publish_into_a_new_retry(table):
+    table.update_item(Key={"PK": f"USER#{SUB}", "SK": f"RECIPE#{RID}"},
+                      UpdateExpression="SET attempt = :attempt", ExpressionAttributeValues={":attempt": "new"})
     workflow.publish({**EVENT, "recipe": RECIPE.model_dump(mode="json")}, table)
     assert item(table)["status"] == "PROCESSING"
 

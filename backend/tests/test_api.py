@@ -1,4 +1,5 @@
 import base64
+from io import BytesIO
 import json
 from unittest.mock import Mock
 
@@ -6,7 +7,10 @@ import boto3
 import pytest
 from botocore.exceptions import ClientError, ReadTimeoutError
 from moto import mock_aws
+from PIL import Image
 
+from andaaz.agents.coach import CoachingResult
+from andaaz.api import handler
 from andaaz.api.handler import dispatch
 from andaaz.api.store import RecipeStore
 
@@ -38,7 +42,7 @@ def api():
         def request(route, recipe_id=None, body=None, sub="user-a"):
             event = {
                 "routeKey": route,
-                "pathParameters": {"id": recipe_id},
+                "pathParameters": {"name" if "{name}" in route else "id": recipe_id},
                 "requestContext": {"authorizer": {"jwt": {"claims": {"sub": sub}}}},
                 "body": json.dumps(body) if body is not None else None,
             }
@@ -183,3 +187,41 @@ def test_delete_removes_only_this_recipes_uploads_and_item(api):
     assert request("GET /recipes/{id}", recipe_id)[0] == 404
     keys = [obj["Key"] for obj in s3.list_objects_v2(Bucket=BUCKET)["Contents"]]
     assert keys == [f"work/user-b/{recipe_id}/proxy.mp4"]
+
+
+def test_calibrated_measures_are_private_and_updatable(api):
+    request, _, _, _ = api
+    route = "PUT /measures/{name}"
+    assert request(route, "katori", {"millilitres": 150})[0] == 200
+    assert request(route, "katori", {"millilitres": 180})[0] == 200
+    assert request(route, "spoon", {"millilitres": 0})[0] == 400
+    assert request("GET /measures")[1] == {"measures": {"katori": 180}}
+    assert request("GET /measures", sub="user-b")[1] == {"measures": {}}
+
+
+def test_coach_compares_only_the_owners_reference_and_does_not_store_the_photo(api, monkeypatch):
+    request, table, s3, _ = api
+    recipe_id, _ = create(api)
+    make_ready(table, recipe_id)
+    key = {"PK": "USER#user-a", "SK": f"RECIPE#{recipe_id}"}
+    payload = json.loads(table.get_item(Key=key)["Item"]["recipe"])
+    payload["steps"][0]["look_for"] = "Carrots look orange and soft."
+    table.update_item(Key=key, UpdateExpression="SET recipe = :r",
+                      ExpressionAttributeValues={":r": json.dumps(payload)})
+    reference = f"work/user-a/{recipe_id}/frames/000002000.jpg"
+    s3.put_object(Bucket=BUCKET, Key=reference, Body=b"reference")
+    sample = BytesIO()
+    Image.new("RGB", (8, 8), "blue").save(sample, "JPEG")
+
+    def compare(photo, original, cue):
+        assert photo == sample.getvalue() and original == b"reference"
+        assert cue == "Carrots look orange and soft."
+        return CoachingResult(verdict="not_yet", advice="The colors don’t match.")
+
+    monkeypatch.setattr(handler, "compare_photo", compare)
+    route = "POST /recipes/{id}/coach"
+    body = {"stepId": "stir", "imageBase64": base64.b64encode(sample.getvalue()).decode()}
+    assert request(route, recipe_id, body, sub="user-b")[0] == 404
+    assert request(route, recipe_id, {**body, "imageBase64": "invalid"})[0] == 400
+    assert request(route, recipe_id, body)[1]["verdict"] == "not_yet"
+    assert s3.list_objects_v2(Bucket=BUCKET)["KeyCount"] == 2

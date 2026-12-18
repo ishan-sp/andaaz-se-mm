@@ -2,11 +2,14 @@
 from pathlib import Path
 
 from aws_cdk import CfnOutput, Duration, RemovalPolicy, Size, Stack
+from aws_cdk import aws_amplify as amplify
 from aws_cdk import aws_apigatewayv2 as apigw
 from aws_cdk import aws_apigatewayv2_authorizers as authorizers
 from aws_cdk import aws_apigatewayv2_integrations as integrations
 from aws_cdk import aws_cognito as cognito
+from aws_cdk import aws_cloudwatch as cloudwatch
 from aws_cdk import aws_dynamodb as dynamodb
+from aws_cdk import aws_ecr_assets as assets
 from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_logs as logs
@@ -22,13 +25,36 @@ FAST_MODEL = "in.anthropic.claude-haiku-4-5-20251001-v1:0"
 VISION_MODEL = "global.anthropic.claude-sonnet-4-6"
 FOUNDATION = ["anthropic.claude-haiku-4-5-20251001-v1:0", "anthropic.claude-sonnet-4-6"]
 ROUTES = [("POST", "/recipes"), ("GET", "/recipes"), ("GET", "/recipes/{id}"),
-          ("POST", "/recipes/{id}/process"), ("POST", "/recipes/{id}/answers"), ("DELETE", "/recipes/{id}")]
+           ("POST", "/recipes/{id}/process"), ("POST", "/recipes/{id}/answers"), ("DELETE", "/recipes/{id}"),
+           ("POST", "/recipes/{id}/coach"), ("GET", "/measures"), ("PUT", "/measures/{name}")]
 
 
 class AndaazStack(Stack):
     def __init__(self, scope: Construct, construct_id: str, **kwargs):
         super().__init__(scope, construct_id, **kwargs)
         web_origin = self.node.try_get_context("webOrigin") or "http://localhost:5173"
+        hosting = None
+        if self.node.try_get_context("hosting") == "true":
+            hosting = amplify.CfnApp(
+                self, "Hosting", name="andaaz-web", platform="WEB",
+                custom_rules=[amplify.CfnApp.CustomRuleProperty(
+                    source="</^[^.]+$/>", target="/index.html", status="200")],
+                custom_headers="""customHeaders:
+  - pattern: '**'
+    headers:
+      - key: Content-Security-Policy
+        value: "default-src 'self'; connect-src 'self' https://*.execute-api.ap-south-1.amazonaws.com https://cognito-idp.ap-south-1.amazonaws.com https://*.s3.ap-south-1.amazonaws.com https://*.s3.amazonaws.com https://s3.ap-south-1.amazonaws.com; media-src 'self' https://*.s3.ap-south-1.amazonaws.com https://*.s3.amazonaws.com https://s3.ap-south-1.amazonaws.com; img-src 'self' data: blob: https://*.s3.ap-south-1.amazonaws.com https://*.s3.amazonaws.com https://s3.ap-south-1.amazonaws.com; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+      - key: X-Content-Type-Options
+        value: nosniff
+      - key: Referrer-Policy
+        value: strict-origin-when-cross-origin
+""",
+            )
+            amplify.CfnBranch(self, "HostingBranch", app_id=hosting.attr_app_id,
+                              branch_name="main", enable_auto_build=False, stage="PRODUCTION")
+            web_origin = f"https://main.{hosting.attr_default_domain}"
+            CfnOutput(self, "HostingAppId", value=hosting.attr_app_id)
+            CfnOutput(self, "WebOrigin", value=web_origin)
 
         bucket = s3.Bucket(
             self, "Media",
@@ -75,7 +101,8 @@ class AndaazStack(Stack):
             """A function from the shared backend image (API and workflow steps)."""
             return lambda_.DockerImageFunction(
                 self, f"{name}Fn",
-                code=lambda_.DockerImageCode.from_image_asset(BACKEND, file="Dockerfile.core", cmd=[handler]),
+                code=lambda_.DockerImageCode.from_image_asset(
+                    BACKEND, file="Dockerfile.core", cmd=[handler], platform=assets.Platform.LINUX_AMD64),
                 memory_size=memory, timeout=Duration.seconds(timeout),
                 environment={**env, **(environment or {})}, log_group=log_group(f"{name}Logs"),
             )
@@ -83,7 +110,8 @@ class AndaazStack(Stack):
         # --- workflow steps -------------------------------------------------------
         media = lambda_.DockerImageFunction(
             self, "PrepareFn",
-            code=lambda_.DockerImageCode.from_image_asset(BACKEND, file="Dockerfile.media"),
+            code=lambda_.DockerImageCode.from_image_asset(
+                BACKEND, file="Dockerfile.media", platform=assets.Platform.LINUX_AMD64),
             memory_size=3008, ephemeral_storage_size=Size.gibibytes(4), timeout=Duration.minutes(15),
             environment={"MEDIA_BUCKET": bucket.bucket_name}, log_group=log_group("PrepareLogs"),
         )
@@ -92,6 +120,7 @@ class AndaazStack(Stack):
 
         job_arn = f"arn:aws:transcribe:{REGION}:{self.account}:transcription-job/andaaz-*"
         transcribe_start = core("TranscribeStart", "andaaz.workflow.handle_transcribe_start")
+        table.grant(transcribe_start, "dynamodb:UpdateItem")
         bucket.grant_read(transcribe_start, "work/*")  # Transcribe reads and writes as this role
         bucket.grant_put(transcribe_start, "work/*")
         transcribe_start.add_to_role_policy(iam.PolicyStatement(
@@ -103,6 +132,7 @@ class AndaazStack(Stack):
         understand = core("Understand", "andaaz.workflow.handle_understand", memory=1024, timeout=900,
                           environment={"FAST_MODEL": FAST_MODEL, "VISION_MODEL": VISION_MODEL})
         bucket.grant_read(understand, "work/*")
+        table.grant(understand, "dynamodb:Query", "dynamodb:UpdateItem")
         understand.add_to_role_policy(iam.PolicyStatement(
             actions=["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
             resources=[f"arn:aws:bedrock:{REGION}:{self.account}:inference-profile/{FAST_MODEL}",
@@ -141,17 +171,28 @@ class AndaazStack(Stack):
         machine = sfn.StateMachine(
             self, "Pipeline", definition_body=sfn.DefinitionBody.from_chainable(definition),
             timeout=Duration.minutes(30),
-            logs=sfn.LogOptions(destination=log_group("PipelineLogs"), level=sfn.LogLevel.ERROR))
+            logs=sfn.LogOptions(destination=log_group("PipelineLogs"), level=sfn.LogLevel.ERROR,
+                                include_execution_data=False))
+        machine.metric_failed(period=Duration.minutes(5)).create_alarm(
+            self, "PipelineFailures", threshold=1, evaluation_periods=1,
+            treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
+        )
 
         # --- API ------------------------------------------------------------------
         api_fn = core("Api", "andaaz.api.handler.handler", timeout=25,
                       environment={"STATE_MACHINE_ARN": machine.state_machine_arn})
-        table.grant_read_write_data(api_fn)
+        table.grant(api_fn, "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query",
+                    "dynamodb:UpdateItem", "dynamodb:DeleteItem")
         bucket.grant_put(api_fn, "raw/*")
         bucket.grant_read(api_fn, "raw/*")
         bucket.grant_read(api_fn, "work/*")
         bucket.grant_delete(api_fn, "raw/*")
         bucket.grant_delete(api_fn, "work/*")
+        api_fn.add_to_role_policy(iam.PolicyStatement(
+            actions=["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
+            resources=[f"arn:aws:bedrock:{REGION}:{self.account}:inference-profile/{VISION_MODEL}",
+                       f"arn:aws:bedrock:*::foundation-model/{FOUNDATION[1]}"],
+        ))
         machine.grant_start_execution(api_fn)
 
         api = apigw.HttpApi(

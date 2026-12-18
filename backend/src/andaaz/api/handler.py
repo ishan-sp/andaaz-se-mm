@@ -15,11 +15,13 @@ from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..contracts import Quantity, Recipe
+from ..agents.coach import compare_photo, jpeg_bytes
 from ..transcript import LANGUAGES, frame_name
 from .store import Conflict, DailyLimit, RecipeStore
 
 log = logging.getLogger(__name__)
 ID = re.compile(r"[A-Za-z0-9-]{1,64}")
+MEASURE_NAME = re.compile(r"[a-z][a-z0-9 -]{0,39}")
 IST = ZoneInfo("Asia/Kolkata")
 START_REJECTIONS = {
     "AccessDeniedException", "InvalidArn", "InvalidExecutionInput", "InvalidName",
@@ -43,6 +45,17 @@ class Answer(BaseModel):
     high: float = Field(ge=0, allow_inf_nan=False)
     unit: str = Field(min_length=1, max_length=40)
     version: int = Field(ge=0)
+
+
+class Measure(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    millilitres: float = Field(gt=0, le=5000, allow_inf_nan=False)
+
+
+class CoachPhoto(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    stepId: str = Field(min_length=1, max_length=150)
+    imageBase64: str = Field(max_length=2_796_204)
 
 
 class RequestError(Exception):
@@ -132,6 +145,8 @@ def process(item: dict, sub: str, recipe_id: str, store: RecipeStore, s3, bucket
 def details(item: dict, sub: str, recipe_id: str, s3, bucket: str) -> dict:
     data = summary(item)
     if item["status"] != "READY":
+        if item["status"] == "PROCESSING" and item.get("stage"):
+            data["stage"] = item["stage"]
         return data
     recipe = Recipe.model_validate_json(item["recipe"])
     prefix = f"work/{sub}/{recipe_id}"
@@ -169,6 +184,30 @@ def answer(event: dict, item: dict, sub: str, recipe_id: str, store: RecipeStore
     return response(200, {"recipe": recipe.model_dump(mode="json"), "version": reply.version + 1})
 
 
+def coach(event: dict, item: dict, sub: str, recipe_id: str, store: RecipeStore, s3, bucket: str) -> dict:
+    if item["status"] != "READY":
+        raise Conflict
+    photo = body(event, CoachPhoto)
+    try:
+        image = jpeg_bytes(photo.imageBase64)
+    except ValueError as exc:
+        raise RequestError(400, str(exc)) from exc
+    recipe = Recipe.model_validate_json(item["recipe"])
+    step = next((step for step in recipe.steps if step.id == photo.stepId), None)
+    if step is None:
+        raise RequestError(404, "Step not found.")
+    if not step.look_for or step.reference_frame is None:
+        return response(200, {"verdict": "cannot_tell", "advice": "This step has no visual reference to compare."})
+    key = f"work/{sub}/{recipe_id}/frames/{frame_name(step.reference_frame)}"
+    try:
+        with s3.get_object(Bucket=bucket, Key=key)["Body"] as reference:
+            frame = reference.read()
+    except s3.exceptions.NoSuchKey:
+        return response(200, {"verdict": "cannot_tell", "advice": "The reference image is no longer available."})
+    store.reserve_coaching(sub, datetime.now(IST).date().isoformat())
+    return response(200, compare_photo(image, frame, step.look_for).model_dump(mode="json"))
+
+
 def delete_recipe(sub: str, recipe_id: str, store: RecipeStore, s3, bucket: str) -> dict:
     store.begin_delete(sub, recipe_id)
     for folder in ("raw", "work"):
@@ -192,6 +231,15 @@ def dispatch(event: dict, store: RecipeStore, s3, bucket: str, sfn, arn: str) ->
             return create_recipe(event, sub, store, s3, bucket)
         if route == "GET /recipes":
             return response(200, {"recipes": [summary(i) for i in store.list(sub) if not i.get("deleting")]})
+        if route == "GET /measures":
+            return response(200, {"measures": store.measures(sub)})
+        if route == "PUT /measures/{name}":
+            name = ((event.get("pathParameters") or {}).get("name") or "").strip().lower()
+            if not MEASURE_NAME.fullmatch(name):
+                raise RequestError(400, "Use a short measure name with letters, digits, spaces or hyphens.")
+            measure = body(event, Measure)
+            store.save_measure(sub, name, measure.millilitres)
+            return response(200, {"name": name, "millilitres": measure.millilitres})
 
         recipe_id = (event.get("pathParameters") or {}).get("id")
         if not isinstance(recipe_id, str) or not ID.fullmatch(recipe_id):
@@ -205,6 +253,8 @@ def dispatch(event: dict, store: RecipeStore, s3, bucket: str, sfn, arn: str) ->
             return process(item, sub, recipe_id, store, s3, bucket, sfn, arn)
         if route == "POST /recipes/{id}/answers":
             return answer(event, item, sub, recipe_id, store)
+        if route == "POST /recipes/{id}/coach":
+            return coach(event, item, sub, recipe_id, store, s3, bucket)
         if route == "DELETE /recipes/{id}":
             return delete_recipe(sub, recipe_id, store, s3, bucket)
         raise RequestError(404, "Route not found.")
