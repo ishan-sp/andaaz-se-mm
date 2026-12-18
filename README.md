@@ -105,6 +105,11 @@ source backend/.venv/Scripts/activate
 cd infra && pytest && npx aws-cdk@2 deploy andaaz
 ```
 
+For hosting, keep the CDK context flag `-c hosting=true` on updates. It makes
+the Amplify origin the browser origin allowed by S3 and API Gateway. After
+the stack update and `npm ci` in `web`, run `python publish_web.py` from `infra`
+to build and publish the static site.
+
 ## AI tools used
 
 Claude Code and OpenCode, with third-party agent skills, and AWS MCP for AWS
