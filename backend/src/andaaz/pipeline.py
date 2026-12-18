@@ -15,6 +15,10 @@ log = logging.getLogger(__name__)
 VISUAL = ("vague_quantity", "gesture")
 
 
+class NoSpeech(Exception):
+    """The video has no recognisable speech, so there is nothing to build a recipe from."""
+
+
 def frame_reader(load: Callable[[str], bytes], duration: float) -> Callable[[float], bytes]:
     """Frames exist every 0.5 s. Clamp requests to ones that exist."""
     last = max(0.0, (int(duration * 2) - 1) / 2)

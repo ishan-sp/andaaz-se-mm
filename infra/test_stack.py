@@ -1,3 +1,4 @@
+import json
 import aws_cdk as cdk
 import pytest
 from aws_cdk.assertions import Match, Template
@@ -47,3 +48,45 @@ def test_media_function_can_only_read_raw_and_write_work(template):
     text = str(statements)
     assert "/raw/*" in text and "/work/*" in text
     assert "s3:*" not in text
+
+
+def test_state_machine_runs_the_pipeline_with_a_time_limit_and_a_failure_path(template):
+    machines = list(template.find_resources("AWS::StepFunctions::StateMachine").values())
+    assert len(machines) == 1
+    definition = str(machines[0]["Properties"]["DefinitionString"])
+    for step in ("Prepare", "StartTranscribe", "CheckTranscribe", "Understand", "Publish", "MarkFailed"):
+        assert step in definition
+    assert "TimeoutSeconds" in definition
+
+
+def test_every_recipe_route_exists_and_the_health_placeholder_is_gone(template):
+    keys = {r["Properties"]["RouteKey"] for r in template.find_resources("AWS::ApiGatewayV2::Route").values()}
+    assert keys == {"POST /recipes", "GET /recipes", "GET /recipes/{id}", "POST /recipes/{id}/process",
+                    "POST /recipes/{id}/answers", "DELETE /recipes/{id}"}
+
+
+def test_model_permissions_are_limited_to_the_two_models_in_use(template):
+    statements = [s for p in template.find_resources("AWS::IAM::Policy").values()
+                  for s in p["Properties"]["PolicyDocument"]["Statement"]]
+    bedrock = [s for s in statements if "bedrock:InvokeModel" in str(s["Action"])]
+    assert len(bedrock) == 1
+    resources = str(bedrock[0]["Resource"])
+    assert "claude-sonnet-4-6" in resources and "claude-haiku-4-5" in resources
+    actions = [a for s in statements for a in ([s["Action"]] if isinstance(s["Action"], str) else s["Action"])]
+    assert "bedrock:*" not in actions
+
+
+def test_functions_have_the_settings_they_need(template):
+    fns = template.find_resources("AWS::Lambda::Function")
+    api = [f for f in fns.values() if "TABLE" in f["Properties"].get("Environment", {}).get("Variables", {})
+           and "STATE_MACHINE_ARN" in f["Properties"]["Environment"]["Variables"]]
+    assert api, "the API function needs TABLE, MEDIA_BUCKET and STATE_MACHINE_ARN"
+    understand = [f for f in fns.values() if f["Properties"].get("Timeout") == 900 and "ImageConfig" in f["Properties"]
+                  and "handle_understand" in str(f["Properties"]["ImageConfig"])]
+    assert understand
+
+
+def test_steps_receive_the_workflow_state_not_a_literal_string(template):
+    machine = list(template.find_resources("AWS::StepFunctions::StateMachine").values())[0]
+    definition = json.dumps(machine["Properties"]["DefinitionString"])
+    assert '\\"Parameters\\":\\"$\\"' not in definition.replace(" ", "")

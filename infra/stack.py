@@ -7,12 +7,22 @@ from aws_cdk import aws_apigatewayv2_authorizers as authorizers
 from aws_cdk import aws_apigatewayv2_integrations as integrations
 from aws_cdk import aws_cognito as cognito
 from aws_cdk import aws_dynamodb as dynamodb
+from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_logs as logs
 from aws_cdk import aws_s3 as s3
+from aws_cdk import aws_stepfunctions as sfn
+from aws_cdk import aws_stepfunctions_tasks as tasks
 from constructs import Construct
 
 BACKEND = str(Path(__file__).parents[1] / "backend")
+REGION = "ap-south-1"
+# Inference profile ids the code calls, and the models behind them.
+FAST_MODEL = "in.anthropic.claude-haiku-4-5-20251001-v1:0"
+VISION_MODEL = "global.anthropic.claude-sonnet-4-6"
+FOUNDATION = ["anthropic.claude-haiku-4-5-20251001-v1:0", "anthropic.claude-sonnet-4-6"]
+ROUTES = [("POST", "/recipes"), ("GET", "/recipes"), ("GET", "/recipes/{id}"),
+          ("POST", "/recipes/{id}/process"), ("POST", "/recipes/{id}/answers"), ("DELETE", "/recipes/{id}")]
 
 
 class AndaazStack(Stack):
@@ -59,26 +69,91 @@ class AndaazStack(Stack):
             return logs.LogGroup(self, name, retention=logs.RetentionDays.ONE_WEEK,
                                  removal_policy=RemovalPolicy.DESTROY)
 
+        env = {"MEDIA_BUCKET": bucket.bucket_name, "TABLE": table.table_name}
+
+        def core(name: str, handler: str, *, memory: int = 512, timeout: int = 60, environment=None):
+            """A function from the shared backend image (API and workflow steps)."""
+            return lambda_.DockerImageFunction(
+                self, f"{name}Fn",
+                code=lambda_.DockerImageCode.from_image_asset(BACKEND, file="Dockerfile.core", cmd=[handler]),
+                memory_size=memory, timeout=Duration.seconds(timeout),
+                environment={**env, **(environment or {})}, log_group=log_group(f"{name}Logs"),
+            )
+
+        # --- workflow steps -------------------------------------------------------
         media = lambda_.DockerImageFunction(
-            self, "Prepare",
+            self, "PrepareFn",
             code=lambda_.DockerImageCode.from_image_asset(BACKEND, file="Dockerfile.media"),
-            memory_size=3008,
-            ephemeral_storage_size=Size.gibibytes(4),
-            timeout=Duration.minutes(15),
-            environment={"MEDIA_BUCKET": bucket.bucket_name},
-            log_group=log_group("PrepareLogs"),
+            memory_size=3008, ephemeral_storage_size=Size.gibibytes(4), timeout=Duration.minutes(15),
+            environment={"MEDIA_BUCKET": bucket.bucket_name}, log_group=log_group("PrepareLogs"),
         )
         bucket.grant_read(media, "raw/*")
         bucket.grant_put(media, "work/*")
 
-        # Person B replaces this placeholder with the real API handler.
-        health = lambda_.Function(
-            self, "Health",
-            runtime=lambda_.Runtime.PYTHON_3_12,
-            handler="index.handler",
-            code=lambda_.Code.from_inline("def handler(e, c):\n    return {'statusCode': 200, 'body': 'ok'}\n"),
-            log_group=log_group("HealthLogs"),
-        )
+        job_arn = f"arn:aws:transcribe:{REGION}:{self.account}:transcription-job/andaaz-*"
+        transcribe_start = core("TranscribeStart", "andaaz.workflow.handle_transcribe_start")
+        bucket.grant_read(transcribe_start, "work/*")  # Transcribe reads and writes as this role
+        bucket.grant_put(transcribe_start, "work/*")
+        transcribe_start.add_to_role_policy(iam.PolicyStatement(
+            actions=["transcribe:StartTranscriptionJob"], resources=[job_arn]))
+        transcribe_check = core("TranscribeCheck", "andaaz.workflow.handle_transcribe_check")
+        transcribe_check.add_to_role_policy(iam.PolicyStatement(
+            actions=["transcribe:GetTranscriptionJob"], resources=[job_arn]))
+
+        understand = core("Understand", "andaaz.workflow.handle_understand", memory=1024, timeout=900,
+                          environment={"FAST_MODEL": FAST_MODEL, "VISION_MODEL": VISION_MODEL})
+        bucket.grant_read(understand, "work/*")
+        understand.add_to_role_policy(iam.PolicyStatement(
+            actions=["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
+            resources=[f"arn:aws:bedrock:{REGION}:{self.account}:inference-profile/{FAST_MODEL}",
+                       f"arn:aws:bedrock:{REGION}:{self.account}:inference-profile/{VISION_MODEL}"]
+                      + [f"arn:aws:bedrock:*::foundation-model/{m}" for m in FOUNDATION]))
+
+        publish = core("Publish", "andaaz.workflow.handle_publish")
+        mark_failed = core("MarkFailed", "andaaz.workflow.handle_mark_failed")
+        for fn in (publish, mark_failed):
+            table.grant(fn, "dynamodb:UpdateItem")
+
+        # --- state machine --------------------------------------------------------
+        def step(name, fn, result_path):
+            return tasks.LambdaInvoke(self, name, lambda_function=fn,
+                                      payload_response_only=True, result_path=result_path)
+
+        failed = step("MarkFailed", mark_failed, sfn.JsonPath.DISCARD).next(sfn.Fail(self, "Failed"))
+        begin = sfn.Pass(self, "Begin", parameters={
+            "sub.$": "$.sub", "recipeId.$": "$.recipeId", "title.$": "$.title", "languages.$": "$.languages",
+            "execution.$": "$$.Execution.Name"})
+        prepare = step("Prepare", media, "$.prepared")
+        start_job = step("StartTranscribe", transcribe_start, "$.transcribe")
+        wait = sfn.Wait(self, "WaitForTranscribe", time=sfn.WaitTime.duration(Duration.seconds(15)))
+        check = step("CheckTranscribe", transcribe_check, "$.transcribe")
+        understand_step = step("Understand", understand, "$.recipe")
+        understand_step.add_retry(errors=["ModelThrottledException", "ThrottlingException"],
+                                  interval=Duration.seconds(20), max_attempts=2, backoff_rate=2)
+        publish_step = step("Publish", publish, sfn.JsonPath.DISCARD)
+        for state in (prepare, start_job, check, understand_step, publish_step):
+            state.add_catch(failed, result_path="$.error")
+
+        definition = (begin.next(prepare).next(start_job).next(wait).next(check).next(
+            sfn.Choice(self, "Transcribed?")
+            .when(sfn.Condition.string_equals("$.transcribe.status", "COMPLETED"), understand_step.next(publish_step))
+            .otherwise(wait)))
+        machine = sfn.StateMachine(
+            self, "Pipeline", definition_body=sfn.DefinitionBody.from_chainable(definition),
+            timeout=Duration.minutes(30),
+            logs=sfn.LogOptions(destination=log_group("PipelineLogs"), level=sfn.LogLevel.ERROR))
+
+        # --- API ------------------------------------------------------------------
+        api_fn = core("Api", "andaaz.api.handler.handler", timeout=25,
+                      environment={"STATE_MACHINE_ARN": machine.state_machine_arn})
+        table.grant_read_write_data(api_fn)
+        bucket.grant_put(api_fn, "raw/*")
+        bucket.grant_read(api_fn, "raw/*")
+        bucket.grant_read(api_fn, "work/*")
+        bucket.grant_delete(api_fn, "raw/*")
+        bucket.grant_delete(api_fn, "work/*")
+        machine.grant_start_execution(api_fn)
+
         api = apigw.HttpApi(
             self, "Api",
             default_authorizer=authorizers.HttpUserPoolAuthorizer("Auth", users, user_pool_clients=[client]),
@@ -86,12 +161,13 @@ class AndaazStack(Stack):
                 allow_origins=[web_origin], allow_headers=["authorization", "content-type"],
                 allow_methods=[apigw.CorsHttpMethod.ANY]),
         )
-        api.add_routes(path="/health", methods=[apigw.HttpMethod.GET],
-                       integration=integrations.HttpLambdaIntegration("HealthFn", health))
+        integration = integrations.HttpLambdaIntegration("ApiFn", api_fn)
+        for method, path in ROUTES:
+            api.add_routes(path=path, methods=[apigw.HttpMethod(method)], integration=integration)
         api.default_stage.node.default_child.default_route_settings = apigw.CfnStage.RouteSettingsProperty(
             throttling_rate_limit=10, throttling_burst_limit=20)
 
         for name, value in {"ApiUrl": api.url, "UserPoolId": users.user_pool_id,
-                            "UserPoolClientId": client.user_pool_client_id,
+                            "UserPoolClientId": client.user_pool_client_id, "StateMachineArn": machine.state_machine_arn,
                             "MediaBucket": bucket.bucket_name, "TableName": table.table_name}.items():
             CfnOutput(self, name, value=value)
