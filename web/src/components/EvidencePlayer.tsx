@@ -68,7 +68,7 @@ export function EvidencePlayer({ ref, proxyUrl }: { ref: Ref<EvidenceControls>; 
           }}
           onError={() => setError("The recording couldn’t be loaded.")}
         />
-      ) : <p className="notice">This sample has timestamps but no source video.</p>}
+      ) : <p className="notice">No source video is available for this recipe.</p>}
       {error && <p className="form-error evidence-error" role="alert">{error}</p>}
     </section>
   );

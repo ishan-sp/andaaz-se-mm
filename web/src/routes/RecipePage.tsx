@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { AskDadiCard } from "../components/AskDadiCard";
@@ -6,7 +6,7 @@ import { EvidencePlayer } from "../components/EvidencePlayer";
 import type { EvidenceClip, EvidenceControls } from "../components/EvidencePlayer";
 import { IngredientList } from "../components/IngredientList";
 import { StepList } from "../components/StepList";
-import { answerRecipe, getRecipe, RecipeApiError, sampleRecipeId } from "../lib/api";
+import { answerRecipe, deleteRecipe, fixtureEnabled, getRecipe, RecipeApiError, sampleRecipeId, startRecipe } from "../lib/api";
 import type { AnswerInput, ReadyRecipe } from "../lib/api";
 import type { Recipe } from "../lib/types";
 
@@ -48,13 +48,17 @@ export function RecipePage({ cook = false }: { cook?: boolean }) {
   const { id = "" } = useParams();
   const recipePath = `/recipes/${id}`;
   const queryKey = ["recipe", id];
-  const query = useQuery({ queryKey, queryFn: () => getRecipe(id) });
+  const query = useQuery({
+    queryKey, queryFn: () => getRecipe(id),
+    refetchInterval: (query) => !fixtureEnabled && query.state.data?.status === "PROCESSING" ? 3000 : false,
+  });
   const cache = useQueryClient();
+  const ready = query.data?.status === "READY" ? query.data : undefined;
 
-  if (query.isPending || query.isFetching && query.isError) {
+  if (query.isPending || (!query.data && query.isFetching && query.isError)) {
     return <section className="screen narrow state" role="status"><h1>Loading recipe…</h1></section>;
   }
-  if (query.isError) {
+  if (query.isError && !query.data) {
     return (
       <section className="screen narrow state" role="alert">
         <h1>{query.error.message}</h1>
@@ -70,12 +74,17 @@ export function RecipePage({ cook = false }: { cook?: boolean }) {
     return (
       <section className="screen narrow state">
         <h1>Recipe not found</h1>
-        <p>Check the link or open the sample recipe.</p>
-        <Link className="button primary" to={`/recipes/${sampleRecipeId}`}>Open the sample recipe</Link>
+        <p>{fixtureEnabled ? "Check the link or open the sample recipe." : "It may have been deleted or belong to a different account."}</p>
+        <Link className="button primary" to={fixtureEnabled ? `/recipes/${sampleRecipeId}` : "/recipes"}>
+          {fixtureEnabled ? "Open the sample recipe" : "My recipes"}
+        </Link>
       </section>
     );
   }
-  if (query.data.status === "PROCESSING") {
+  if (query.data.status !== "READY" && !fixtureEnabled) {
+    return <LiveRecipeState key={id} id={id} status={query.data.status} syncError={query.isError} />;
+  }
+  if (query.data.status === "PROCESSING" || query.data.status === "CREATED") {
     return (
       <section className="screen narrow state" role="status">
         <h1>Preparing the recipe</h1>
@@ -93,11 +102,12 @@ export function RecipePage({ cook = false }: { cook?: boolean }) {
     );
   }
 
-  if (cook) return <CookSteps key={id} recipe={query.data.recipe} recipePath={recipePath} />;
+  if (!ready) return null;
+  if (cook) return <CookSteps key={id} recipe={ready.recipe} recipePath={recipePath} />;
 
   async function save(input: AnswerInput) {
     try {
-      const updated = await answerRecipe(id, input);
+      const updated = await answerRecipe(id, input, ready);
       cache.setQueryData(queryKey, updated);
     } catch (error) {
       if (error instanceof RecipeApiError && error.status === 409) {
@@ -107,13 +117,81 @@ export function RecipePage({ cook = false }: { cook?: boolean }) {
     }
   }
 
-  return <RecipeDetails key={id} data={query.data} recipePath={recipePath} onSave={save} />;
+  return <RecipeDetails key={id} data={ready} recipePath={recipePath} onSave={save}
+    deletion={fixtureEnabled ? undefined : <DeleteRecording id={id} />} />;
 }
 
-function RecipeDetails({ data, recipePath, onSave }: {
+function LiveRecipeState({ id, status, syncError }: {
+  id: string;
+  status: "CREATED" | "PROCESSING" | "FAILED";
+  syncError: boolean;
+}) {
+  const { state } = useLocation();
+  const navigate = useNavigate();
+  const cache = useQueryClient();
+  const start = useMutation({
+    mutationFn: () => startRecipe(id),
+    onSuccess: async () => {
+      await cache.invalidateQueries({ queryKey: ["recipe", id] });
+      navigate(".", { replace: true, state: null });
+    },
+  });
+  const canRetry = status !== "PROCESSING" || Boolean(state?.actionError);
+  return (
+    <section className="screen narrow state">
+      <div role={status === "FAILED" ? "alert" : "status"}>
+        <h1>{status === "PROCESSING" ? "Preparing the recipe" : status === "FAILED"
+          ? "The recipe couldn’t be prepared" : "Recording draft"}</h1>
+        <p>{status === "PROCESSING" ? "We’ll check for your recipe every few seconds." : status === "FAILED"
+          ? "You can retry processing or choose a shorter recording with clear speech." : "Start processing after the video has uploaded."}</p>
+      </div>
+      {syncError && <p role="alert">Couldn’t check progress. We’ll try again shortly.</p>}
+      {(start.error || state?.actionError) && <p role="alert">{start.error?.message ?? state.actionError}</p>}
+      <div className="actions">
+        {canRetry && <button type="button" className="button primary" disabled={start.isPending}
+          onClick={() => start.mutate()}>{start.isPending ? "Starting…" : "Start processing"}</button>}
+        <Link className="button secondary" to="/recipes">My recipes</Link>
+      </div>
+      {status !== "PROCESSING" && <DeleteRecording id={id} />}
+    </section>
+  );
+}
+
+function DeleteRecording({ id }: { id: string }) {
+  const cache = useQueryClient();
+  const navigate = useNavigate();
+  const [confirm, setConfirm] = useState(false);
+  const deletion = useMutation({
+    mutationFn: () => deleteRecipe(id),
+    onSuccess: () => {
+      cache.removeQueries({ queryKey: ["recipe", id] });
+      void cache.invalidateQueries({ queryKey: ["recipes"] });
+      navigate("/recipes", { replace: true });
+    },
+  });
+  return (
+    <section className="recording-delete" aria-label="Delete recording">
+      {confirm ? (
+        <>
+          <p>Delete this recipe and its source video?</p>
+          <div className="actions">
+            <button className="button primary" type="button" disabled={deletion.isPending}
+              onClick={() => deletion.mutate()}>{deletion.isPending ? "Deleting…" : "Delete recipe and video"}</button>
+            <button className="button secondary" type="button" disabled={deletion.isPending}
+              onClick={() => { setConfirm(false); deletion.reset(); }}>Cancel</button>
+          </div>
+          {deletion.error && <p role="alert">{deletion.error.message}</p>}
+        </>
+      ) : <button className="button secondary" type="button" onClick={() => setConfirm(true)}>Delete recording</button>}
+    </section>
+  );
+}
+
+function RecipeDetails({ data, recipePath, onSave, deletion }: {
   data: ReadyRecipe;
   recipePath: string;
   onSave: (input: AnswerInput) => Promise<void>;
+  deletion?: React.ReactNode;
 }) {
   const { state } = useLocation();
   const { recipe, proxyUrl, version } = data;
@@ -137,7 +215,7 @@ function RecipeDetails({ data, recipePath, onSave }: {
       <header className="recipe-header">
         <div>
           <h1>{recipe.title}</h1>
-          <p className="lede">A sample from the family film archive.</p>
+          {fixtureEnabled && <p className="lede">A sample from the family film archive.</p>}
         </div>
         {recipe.steps.length > 0 && <Link className="button primary" to={`${recipePath}/cook`}>Cook along</Link>}
       </header>
@@ -150,7 +228,7 @@ function RecipeDetails({ data, recipePath, onSave }: {
           {recipe.questions.length > 0 && (
             <section className="ask-dadi" aria-labelledby="ask-dadi-title">
               <h2 id="ask-dadi-title">Ask Dadi</h2>
-              <p className="hint">Sample answers reset when you reload.</p>
+              {fixtureEnabled && <p className="hint">Sample answers reset when you reload.</p>}
               {recipe.questions.map((question) => (
                 <AskDadiCard key={question.id} question={question} version={version} onSave={save} onPlay={play} />
               ))}
@@ -165,6 +243,7 @@ function RecipeDetails({ data, recipePath, onSave }: {
           </section>
         </div>
       </div>
+      {deletion}
     </article>
   );
 }

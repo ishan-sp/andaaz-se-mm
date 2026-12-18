@@ -2,12 +2,16 @@ import "@fontsource-variable/bricolage-grotesque";
 import "./styles.css";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from "react-router";
 import { Home } from "./routes/Home";
 import { NewRecording } from "./routes/NewRecording";
 import { RecipePage } from "./routes/RecipePage";
+import { RecipeLibrary } from "./routes/RecipeLibrary";
+import { fixtureEnabled, liveConfigured } from "./lib/api";
+
+const LiveAuth = lazy(() => import("./components/LiveAuth"));
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
@@ -40,6 +44,7 @@ function App() {
             Andaaz Se
           </Link>
           <nav aria-label="Main navigation">
+            {!fixtureEnabled && liveConfigured && <NavLink className="nav-link" to="/recipes">My recipes</NavLink>}
             <NavLink className="nav-link" to="/new">New recording</NavLink>
           </nav>
         </div>
@@ -48,6 +53,7 @@ function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/new" element={<NewRecording />} />
+          {!fixtureEnabled && liveConfigured && <Route path="/recipes" element={<RecipeLibrary />} />}
           <Route path="/recipes/:id" element={<RecipePage />} />
           <Route path="/recipes/:id/cook" element={<RecipePage cook />} />
           <Route path="*" element={
@@ -67,7 +73,11 @@ function App() {
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={queryClient}>
     <BrowserRouter>
-      <App />
+      {!fixtureEnabled && liveConfigured ? (
+        <Suspense fallback={<p className="page screen" role="status">Opening sign-in…</p>}>
+          <LiveAuth><App /></LiveAuth>
+        </Suspense>
+      ) : <App />}
     </BrowserRouter>
   </QueryClientProvider>,
 );

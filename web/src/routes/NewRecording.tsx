@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
-import { fixtureEnabled, sampleRecipeId } from "../lib/api";
+import { useQueryClient } from "@tanstack/react-query";
+import { createRecipe, deleteRecipe, fixtureEnabled, liveConfigured, sampleRecipeId, startRecipe, uploadVideo } from "../lib/api";
 
 const languages = [
   ["hi-IN", "Hindi"], ["en-IN", "English"], ["ta-IN", "Tamil"],
@@ -20,26 +21,71 @@ function videoError(video: File | null) {
 
 export function NewRecording() {
   const navigate = useNavigate();
+  const cache = useQueryClient();
   const [title, setTitle] = useState("");
   const [video, setVideo] = useState<File | null>(null);
   const [selected, setSelected] = useState(["hi-IN", "en-IN"]);
   const [consent, setConsent] = useState(false);
+  const [activity, setActivity] = useState("");
+  const [submitError, setSubmitError] = useState("");
   const error = videoError(video);
   const ready = Boolean(title.trim() && video && !error && selected.length && consent);
 
-  function openPreview(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (ready) navigate(`/recipes/${sampleRecipeId}`, { state: { fromRecording: true } });
+    if (!ready || !video || activity) return;
+    if (fixtureEnabled) {
+      navigate(`/recipes/${sampleRecipeId}`, { state: { fromRecording: true } });
+      return;
+    }
+
+    setSubmitError("");
+    setActivity("Getting an upload link…");
+    let id: string | undefined;
+    try {
+      const draft = await createRecipe({ title: title.trim(), languages: selected, consent });
+      id = draft.recipeId;
+      setActivity("Uploading video…");
+      await uploadVideo(draft.upload, video, (percent) => setActivity(`Uploading video… ${percent}%`));
+    } catch (error) {
+      if (id) {
+        try {
+          await deleteRecipe(id);
+        } catch {
+          void cache.invalidateQueries({ queryKey: ["recipes"] });
+          navigate(`/recipes/${id}`, { state: { actionError: "Upload failed. Delete this recording before trying a new upload." } });
+          return;
+        }
+      }
+      setSubmitError(error instanceof Error ? error.message : "The upload failed. Try again.");
+      setActivity("");
+      return;
+    }
+
+    setActivity("Starting recipe processing…");
+    let actionError: string | undefined;
+    try {
+      await startRecipe(id);
+    } catch (error) {
+      actionError = error instanceof Error ? error.message : "Couldn’t confirm the start. Try again from the recipe.";
+    }
+    void cache.invalidateQueries({ queryKey: ["recipes"] });
+    navigate(`/recipes/${id}`, { state: { actionError } });
   }
 
   return (
     <section className="screen narrow">
       <h1>New recording</h1>
       <p className="lede">Choose a cooking video and tell us which languages we’ll hear.</p>
-      {fixtureEnabled ? (
+      {fixtureEnabled || liveConfigured ? (
         <>
-          <p className="notice">Preview mode. You can try this form without uploading your video.</p>
-          <form className="recording-form" onSubmit={openPreview}>
+          {fixtureEnabled ? (
+            <p className="notice">Preview mode. You can try this form without uploading your video.</p>
+          ) : (
+            <p className="notice">Your video is uploaded privately to AWS. Selected frames may be processed outside India.</p>
+          )}
+          <form className="recording-form" onSubmit={submit}>
+            <fieldset className="recording-fields" disabled={Boolean(activity)}>
             <label className="field">
               <span>Recipe title</span>
               <input
@@ -83,7 +129,12 @@ export function NewRecording() {
               <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} required />
               The person in the video agreed to have it used to make a recipe.
             </label>
-            <button className="button primary" type="submit" disabled={!ready}>Continue to sample recipe</button>
+            <button className="button primary" type="submit" disabled={!ready || Boolean(activity)}>
+              {fixtureEnabled ? "Continue to sample recipe" : "Upload and make recipe"}
+            </button>
+            </fieldset>
+            {activity && <p role="status">{activity}</p>}
+            {submitError && <p className="form-error" role="alert">{submitError}</p>}
           </form>
         </>
       ) : (
