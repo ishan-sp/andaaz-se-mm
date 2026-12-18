@@ -1,5 +1,6 @@
 """Build the web app and publish its static files to the existing Amplify branch."""
 
+import argparse
 import json
 import os
 import subprocess
@@ -14,6 +15,12 @@ WEB = Path(__file__).resolve().parents[1] / "web"
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--demo", type=Path, help="An approved MP4 to publish at /demo/andaaz-se.mp4")
+    args = parser.parse_args()
+    if args.demo and (args.demo.suffix.lower() != ".mp4" or not args.demo.is_file()):
+        parser.error("--demo must be an existing MP4")
+
     session = boto3.Session(region_name="ap-south-1")
     stack = session.client("cloudformation").describe_stacks(StackName="andaaz")["Stacks"][0]
     outputs = {entry["OutputKey"]: entry["OutputValue"] for entry in stack["Outputs"]}
@@ -35,6 +42,8 @@ def main():
             for file in sorted(dist.rglob("*")):
                 if file.is_file():
                     archive.write(file, file.relative_to(dist))
+            if args.demo:
+                archive.write(args.demo, "demo/andaaz-se.mp4")
         deployment = client.create_deployment(appId=app, branchName="main")
         request = Request(deployment["zipUploadUrl"], data=bundle.read_bytes(), method="PUT")
         with urlopen(request, timeout=60):

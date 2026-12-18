@@ -4,6 +4,8 @@ Film an elder cooking and get a recipe a first-timer can follow, where every lin
 
 Built for AWS Winter Hacks (17-20 December 2026). **Work in progress.**
 
+- [Live app](https://main.d3aeha51twbtys.amplifyapp.com)
+- [Demo video (1:58)](https://main.d3aeha51twbtys.amplifyapp.com/demo/andaaz-se.mp4)
 - [Design](docs/superpowers/specs/2026-12-17-andaaz-se-design.md)
 - [Implementation plan](docs/superpowers/plans/2026-12-17-andaaz-se.md)
 
@@ -108,7 +110,8 @@ cd infra && pytest && npx aws-cdk@2 deploy andaaz
 For hosting, keep the CDK context flag `-c hosting=true` on updates. It makes
 the Amplify origin the browser origin allowed by S3 and API Gateway. After
 the stack update and `npm ci` in `web`, run `python publish_web.py` from `infra`
-to build and publish the static site.
+to build and publish the static site. Pass `--demo /path/to/demo.mp4` to include
+the submission video in a new static deployment.
 
 ## AI tools used
 
