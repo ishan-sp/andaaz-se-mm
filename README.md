@@ -8,6 +8,7 @@ Built for AWS Winter Hacks (17-20 December 2026). **Work in progress.**
 - [Demo video (1:58)](https://main.d3aeha51twbtys.amplifyapp.com/demo/andaaz-se.mp4)
 - [Design](docs/superpowers/specs/2026-12-17-andaaz-se-design.md)
 - [Implementation plan](docs/superpowers/plans/2026-12-17-andaaz-se.md)
+- [Hackathon handoff](docs/hackathon-handoff.md)
 
 ## How it works
 
@@ -90,8 +91,10 @@ VITE_USER_POOL_CLIENT_ID=<public-client-id> \
 npm run dev -- --host localhost --port 5173 --strictPort
 ```
 
-Open `http://localhost:5173` for the deployed stack’s current CORS configuration.
-Sign in or create a Cognito account and verify your email. The API reports
+Use that localhost configuration only with a stack that explicitly allows
+`http://localhost:5173`. The current deployment allows the hosted origin only;
+use the [live app](https://main.d3aeha51twbtys.amplifyapp.com) for AWS-backed
+uploads. Sign in or create a Cognito account and verify your email. The API reports
 the current processing stage; the browser checks it every three seconds.
 
 Run `npx playwright install chromium`, then `npm test` for the offline web
@@ -104,7 +107,7 @@ Needs Docker running and the backend virtual environment on your `PATH`.
 ```bash
 backend/.venv/Scripts/python -m pip install -r infra/requirements.txt
 source backend/.venv/Scripts/activate
-cd infra && pytest && npx aws-cdk@2 deploy andaaz
+cd infra && pytest && npx aws-cdk@2 deploy andaaz -c hosting=true
 ```
 
 For hosting, keep the CDK context flag `-c hosting=true` on updates. It makes
