@@ -34,7 +34,7 @@ def question(s, kind):
 def test_the_story_has_signed_media_under_the_owners_prefix(ready):
     s = story(ready)
     assert s["version"] == 0 and f"work/user-a/{ready[3]}/proxy.mp4" in s["media"]["video"]
-    frames = {f"{t:g}" for a in s["additions"] for t in a["frames"]} | {f"{x['frame']:g}" for x in s["steps"]}
+    frames = {f"{t:g}" for a in s["additions"] for t in a["frames"]} | {f"{x['frame']:g}" for x in s["steps"] + s["waiting"]}
     assert frames == set(s["media"]["frames"])
 
 
@@ -121,3 +121,40 @@ def test_a_plain_failure_reason_reaches_the_screen(api):  # noqa: F811
                           UpdateExpression="SET #s = :f, failure = :w", ExpressionAttributeNames={"#s": "status"},
                           ExpressionAttributeValues={":f": "FAILED", ":w": failure})
         assert ("reason" in request("GET /recipes/{id}", rid)[1]) is shown
+
+
+def test_the_box_fixes_without_a_model_and_counts_paid_questions(ready, monkeypatch):
+    from andaaz.api import handler
+    from andaaz.engine.assistant import RawReply
+
+    request, table, _, rid, send = ready
+    made = []
+
+    class Stub:
+        def ask(self, *args, **kwargs):
+            made.append(args)
+            return RawReply(kind="answer", text="Yes, butter works.")
+
+    monkeypatch.setattr(handler, "question_models", Stub)
+    monkeypatch.setattr(handler, "MAX_ASKS", 1)
+
+    def ask(text, sub="user-a"):
+        return request("POST /recipes/{id}/ask", rid, {"text": text, "at": 3}, sub=sub)
+
+    status, reply = ask("sugar was 2 tbsp")
+    assert status == 200 and not made
+    assert send(0, "key-00001", "correct", correction=reply["change"])[0] == 200
+    assert ask("can I use butter?")[1] == {"kind": "answer", "text": "Yes, butter works.", "source": "kitchen", "moments": []}
+    assert ask("and oil?")[0] == 429 and len(made) == 1
+    assert ask("sugar?", sub="user-b")[0] == 404 and ask("")[0] == 400
+
+
+def test_a_failed_question_is_a_plain_message(ready, monkeypatch):
+    from andaaz.api import handler
+
+    def broken():
+        raise RuntimeError("secret detail")
+
+    monkeypatch.setattr(handler, "question_models", broken)
+    status, data = ready[0]("POST /recipes/{id}/ask", ready[3], {"text": "can I use oil?"})
+    assert status == 503 and "secret" not in data["message"]

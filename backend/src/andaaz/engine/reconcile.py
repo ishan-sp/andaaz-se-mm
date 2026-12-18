@@ -206,6 +206,8 @@ def merge_repeats(items: list[Item]) -> list[Item]:
     out: list[Item] = []
     for item in items:
         last = next((i for i in reversed(out) if i.name == item.name), None)
+        if last and any(i.name and i.name != item.name and i.event_ids and last.end < i.start < item.start for i in out):
+            last = None  # something else went in between, so this is a new addition
         if (last and item.name and item.group == "silent" and item.start - last.end <= REPEAT_S) or (
                 last and item.name and last.group == "silent" and item.start - last.end <= REPEAT_S):
             if last.group == "silent" and item.group == "matched":

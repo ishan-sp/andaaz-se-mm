@@ -1,13 +1,16 @@
 """Decides what is worth asking. Ranked by how much the answer changes the recipe."""
 from .numbers import show
-from .contracts import AskDadi, Event, Item
+from .reconcile import canonical
+from .contracts import AskDadi, Event, Item, Laid
 
 MAX_QUESTIONS = 7
 
 
-def build(items: list[Item], events: list[Event]) -> list[AskDadi]:
+def build(items: list[Item], events: list[Event], laid: list[Laid] = ()) -> list[AskDadi]:
     """Pure: asking again after a correction gives the questions that are still open."""
     when = {e.id: e for e in events}
+    used = {canonical(i.name) for i in items if i.included}
+    waiting = [x.name for x in laid if x.name not in used][:4]  # stood ready, never seen going in
     ranked: list[tuple[float, float, AskDadi]] = []
 
     def ask(item: Item, kind: str, weight: float, prompt: str, **extra):
@@ -20,7 +23,7 @@ def build(items: list[Item], events: list[Event]) -> list[AskDadi]:
             continue
         if not item.name:
             if item.event_ids or item.mention_ids:
-                ask(item, "what_was_this", 3.0, "What did she add here?")
+                ask(item, "what_was_this", 3.0, "What did she add here?", options=waiting)
             continue
         if item.polarity == "not_added":
             continue

@@ -15,6 +15,8 @@ MAX_ITEMS, SURE = 15, 0.6
 
 PROMPT = """You estimate how much of one ingredient a home cook adds, from video frames.
 Compare the pan before and after, and what is in the hand, spoon or container on the way in.
+It may go in over several pours. The amount is everything that went in, so judge the full heap after the last pour and
+how empty the container is by then, not a pan that is still being filled.
 Judge size against something visible: a spoon, the pan, a cup, her hand. Name it in scale_reference.
 Give a range from low to high in tsp, tbsp, cup, katori, pinch, handful, pieces, g, kg, ml or litre, or in one of
 her own measures if listed. Prefer what a home cook would use: spoons and cups for small amounts and liquids, not ml.
@@ -67,15 +69,16 @@ def measure(items: list[Item], mentions: list[Mention], events: list[Event], fra
         return min(max(round(t * 2) / 2, 0.0), last_frame)
 
     def one(item: Item):
-        e = when[item.event_ids[0]]
-        times = sorted({snap(t) for t in (e.start - 1.5, e.start, (e.start + e.end) / 2, e.end, e.end + 2)})
+        pours = [when[e] for e in item.event_ids if when[e].end >= item.start] or [when[item.event_ids[0]]]
+        start, end = min(e.start for e in pours), max(e.end for e in pours)
+        times = sorted({snap(t) for t in (start - 1.5, start, (start + end) / 2, end, end + 1, end + 2)})
         shown, looked = set(times), False
 
         @tool
         def look_at_frames(from_s: float, to_s: float) -> dict:
             """See four more frames between two times in seconds, near this moment."""
             nonlocal looked
-            lo, hi = max(from_s, e.start - 6), min(to_s, e.end + 6)
+            lo, hi = max(from_s, start - 6), min(to_s, end + 6)
             if looked or lo > hi:
                 return {"status": "error", "content": [{"text": "No more looks. Answer now."}]}
             looked = True
@@ -87,7 +90,7 @@ def measure(items: list[Item], mentions: list[Mention], events: list[Event], fra
         past = (f"\nShe has used {habit.low:g}-{habit.high:g} {habit.unit} before. Judge this video on its own."
                 if habit else "")
         quotes = "; ".join(said[m].quote for m in item.mention_ids)
-        text = (f"Ingredient: {item.name}. It goes in at {e.start:.1f}-{e.end:.1f}s.\nShe said: {quotes or 'nothing'}"
+        text = (f"Ingredient: {item.name}. It goes in at {start:.1f}-{end:.1f}s, in {len(pours)} part(s).\nShe said: {quotes or 'nothing'}"
                 f"\nHer measures in ml: {measures or 'none'}{past}")
         try:
             raw = models.ask("vision", PROMPT, [{"text": text}, *_pictures(frame, times)], RawAmount,

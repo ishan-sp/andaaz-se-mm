@@ -132,7 +132,7 @@ def test_the_film_is_short_and_keeps_both_ends_of_a_long_pour(tl):
 def test_a_corrected_amount_reaches_the_film(tl):
     sugar = ask(tl, "which_amount")
     new = corrections.apply(tl, corrections.answer(tl, sugar.id, low=0.75, unit="cup"))
-    assert any("0.75 cup sugar" in c.caption for c in story.build(new).films["short"].cuts)
+    assert any("¾ cup sugar" in c.caption for c in story.build(new).films["short"].cuts)
 
 
 # --- the document itself --------------------------------------------------------------------

@@ -145,6 +145,16 @@ class RecipeStore:
                                        ":revision": revision, ":keys": keys, ":one": 1},
         )
 
+    def count_ask(self, sub: str, recipe_id: str, limit: int) -> bool:
+        """Counts one paid question. False once the limit is reached."""
+        try:
+            self._conditional_update(
+                sub, recipe_id, ConditionExpression="attribute_exists(PK) AND (attribute_not_exists(asks) OR asks < :limit)",
+                UpdateExpression="ADD asks :one", ExpressionAttributeValues={":one": 1, ":limit": limit})
+        except Conflict:
+            return False
+        return True
+
     def begin_delete(self, sub: str, recipe_id: str) -> None:
         self._conditional_update(
             sub, recipe_id,

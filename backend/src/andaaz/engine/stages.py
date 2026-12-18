@@ -15,7 +15,8 @@ from ..transcript import frame_name, parse_words
 from . import audit, questions, signals
 from .annotate import annotate
 from .compose import compose, typical
-from .contracts import Coverage, Event, Gap, Item, Mention, Moment, Rejected, Timeline
+from .contracts import Coverage, Event, Gap, Item, Laid, Mention, Moment, Rejected, Timeline
+from .guide import kitchen_help, spread
 from .index import FrameIndex
 from .investigate import investigate
 from .llm import EMBED_MODEL, Models
@@ -25,7 +26,7 @@ from .reconcile import reconcile
 from .view import TimelineView
 
 log = logging.getLogger(__name__)
-ENGINE = "2.0"  # change this when a stage would answer differently, so old results are not reused
+ENGINE = "2.1"  # change this when a stage would answer differently, so old results are not reused
 # Dollars per stage. Together they are the most one run can cost.
 CAPS = {"speech": 0.25, "vision": 0.85, "resolve": 0.40, "measure": 0.60, "compose": 0.40}
 
@@ -140,12 +141,13 @@ def resolve(ctx: Run, models) -> dict:
     mentions, events = _read(Mention, (said or {}).get("mentions", [])), _read(Event, (seen or {}).get("events", []))
     if not any(e.kind == "add" for e in events) and not any(m.kind == "ingredient" for m in mentions):
         raise Rejected("We couldn't find any cooking in this video.")
-    items, notes = reconcile(mentions, events), []
+    items, notes, laid, tools = reconcile(mentions, events), [], [], []
     if seen:
         data = ctx.files.read(f"{ctx.files.run}/index.npz")
         items, events, notes = investigate(items, ctx.words(), mentions, events, ctx.files.frame, ctx.last_frame,
                                            FrameIndex.load(data) if data else None, models, ctx.event["title"])
-    return {"items": _dump(items), "events": _dump(events), "notes": notes}
+        laid, tools = spread(ctx.files.frame, events, ctx.last_frame, ctx.event["title"], models)
+    return {"items": _dump(items), "events": _dump(events), "notes": notes, "laid": _dump(laid), "tools": tools}
 
 
 @_stage("measure")
@@ -167,6 +169,7 @@ def write(ctx: Run, models) -> dict:
                              ctx.duration, ctx.last_frame)
     raw, notes = compose(ctx.event["title"], plans, items, mentions, models)
     typical(raw, items)
+    laid = _read(Laid, got.get("laid", []))
     parts = {k: p for k, p in (("speech", said), ("vision", seen), ("resolve", got), ("measure", measured)) if p}
     gaps = [Gap.model_validate(g) for p in (said, seen) if p for g in p["gaps"]]
     notes = [*got["notes"], *measured["notes"], *notes]
@@ -178,11 +181,14 @@ def write(ctx: Run, models) -> dict:
         title=ctx.event["title"], duration=ctx.duration, words=words, mentions=mentions, events=events, items=items,
         mode="visual_only" if not mentions else "full" if events else "speech_only",
         silences=(seen or {}).get("silences", []), steps=audit.written(raw, plans),
-        questions=questions.build(items, events),
+        questions=questions.build(items, events, laid), laid=laid, tools=got.get("tools", []),
         coverage=Coverage(partial=bool(gaps) or said is None or seen is None, gaps=gaps, notes=notes,
                           cost_usd={k: p["cost_usd"] for k, p in parts.items()}
                           | {"compose": round(models.budget.spent, 5)},
                           seconds={k: p["seconds"] for k, p in parts.items()})))
+    tl.help = kitchen_help(tl.title, [(s.id, s.instruction) for s in TimelineView(tl).steps().values()], tl.items,
+                           laid, " ".join(w.text for w in words[-60:]), models) if tl.steps else None
+    tl.coverage.cost_usd["compose"] = round(models.budget.spent, 5)
     ctx.files.write("timeline.json", tl.model_dump_json().encode())
     return {"mode": tl.mode, "partial": tl.coverage.partial}
 

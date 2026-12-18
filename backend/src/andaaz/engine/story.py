@@ -9,8 +9,8 @@ from pydantic import BaseModel
 from ..contracts import Quantity, Recipe
 from . import corrections
 from .audit import SLOT
-from .contracts import Item, Mention, Timeline
-from .numbers import show, unit_name
+from .contracts import Help, Item, Mention, Timeline
+from .numbers import count, kitchen, show, unit_name
 from .reconcile import ALIASES, canonical
 from .view import TimelineView
 
@@ -41,6 +41,7 @@ class Total(BaseModel):
 class IngredientLine(BaseModel):
     key: str
     name: str
+    preparation: str | None = None
     optional: bool = False
     total: Total
     additions: list[str]
@@ -52,6 +53,7 @@ class Addition(BaseModel):
     start: float
     end: float
     moments: list[Span]
+    pours: int = 1  # one addition can be tipped in several times
     amount: Amount | None = None
     source: str
     status: Status
@@ -84,6 +86,7 @@ class StoryStep(BaseModel):
     pieces: list[Piece]
     text: str
     look_for: str | None = None
+    heat: str | None = None
     start: float
     end: float
     frame: float | None = None
@@ -138,6 +141,33 @@ class LeftOut(BaseModel):
     why: str
 
 
+class Glance(BaseModel):
+    """What a cook wants to know before starting. Usual values are general knowledge, and say so."""
+
+    minutes: int | None = None  # added up from the times she gives
+    usual_minutes: tuple[int, int] | None = None
+    serves: int | None = None  # she said it
+    usual_serves: tuple[int, int] | None = None
+    covers: str = "unclear"
+    missing: str | None = None
+
+
+class Tip(BaseModel):
+    text: str
+    quote: str
+    start: float
+    end: float
+    step_id: str | None = None
+
+
+class Waiting(BaseModel):
+    """Stood ready on the counter, never seen going in."""
+
+    name: str
+    preparation: str | None = None
+    frame: float
+
+
 class Line(BaseModel):
     start: float
     end: float
@@ -169,9 +199,14 @@ class Story(BaseModel):
     mode: str
     read_only: str | None = None  # the reason, if it cannot be changed
     trust: dict[str, int]
+    glance: Glance = Glance()
     ingredients: list[IngredientLine]
     additions: list[Addition]
     left_out: list[LeftOut] = []
+    waiting: list[Waiting] = []
+    tools: list[str] = []
+    tips: list[Tip] = []
+    help: Help | None = None
     steps: list[StoryStep]
     chapters: list[Chapter] = []
     questions: list[StoryQuestion] = []
@@ -183,7 +218,10 @@ class Story(BaseModel):
 
 
 def _amount(q: Quantity | None) -> Amount | None:
-    return Amount(low=q.low, high=q.high, unit=q.unit) if q and q.source != "unknown" else None
+    if not q or q.source == "unknown":
+        return None
+    q = kitchen(q)
+    return Amount(low=q.low, high=q.high, unit=q.unit)
 
 
 def total(quantities: list[Quantity]) -> Total:
@@ -192,6 +230,7 @@ def total(quantities: list[Quantity]) -> Total:
     for q in quantities:
         if q.source == "unknown":
             continue
+        q = kitchen(q)
         family = next((f for f in FAMILIES if q.unit in f), {q.unit: 1})
         small = min(family, key=family.get)
         row = known.setdefault(small, [0.0, 0.0])
@@ -260,6 +299,7 @@ def build(tl: Timeline, measures: dict[str, float] | None = None) -> Story:
         return Addition(
             id=i.id, name=i.name, start=i.start, end=i.end, amount=_amount(i.quantity), source=i.quantity.source,
             moments=[Span(id=f"{i.id}-{n}", start=a, end=b) for n, (a, b) in enumerate(view.moments(i))],
+            pours=1 if i.placed else max(1, sum(view.events[e].end >= i.start for e in i.event_ids)),
             status=status, optional=i.polarity == "optional", step_id=home.get(i.id), why=view.explain(i.id),
             note=i.conflict, quotes=view.evidence(i.id).quotes, frames=frames(i), search=_search(i, view.mentions),
             measured_against=i.scale_reference if i.quantity.source == "seen" else None,
@@ -268,10 +308,16 @@ def build(tl: Timeline, measures: dict[str, float] | None = None) -> Story:
             millilitres=Amount(low=round(i.quantity.low * size), high=round(i.quantity.high * size), unit="ml")
             if size and i.quantity.source != "unknown" else None)
 
+    prepared = {x.name: x.preparation for x in tl.laid} | {m.ingredient: m.gloss for m in tl.mentions if m.kind == "prep"}
+
+    def step_of(t: float) -> str | None:
+        return next((s.id for s in reversed(tl.steps) if s.start <= t), tl.steps[0].id if tl.steps else None)
+
+    heat = {step_of(m.start): m.gloss for m in reversed(tl.mentions) if m.kind == "heat"}
     groups: dict[tuple[str, bool], list[Item]] = {}
     for i in live:
         groups.setdefault((canonical(i.name) or i.name, i.polarity == "optional"), []).append(i)
-    ingredients = [IngredientLine(key=f"{key}{'-optional' if optional else ''}", name=rows[0].name, optional=optional,
+    ingredients = [IngredientLine(key=f"{key}{'-optional' if optional else ''}", name=rows[0].name, optional=optional, preparation=prepared.get(key),
                                   total=total([i.quantity for i in rows]), additions=[i.id for i in rows])
                    for (key, optional), rows in groups.items()]
 
@@ -295,8 +341,8 @@ def build(tl: Timeline, measures: dict[str, float] | None = None) -> Story:
             at = m.end()
         if at < len(template):
             pieces.append(Piece(text=template[at:]))
-        return StoryStep(id=s.id, pieces=pieces, text="".join(p.text for p in pieces), look_for=s.look_for, start=s.start, end=s.end,
-                         frame=s.reference_frame, additions=refs, timers=timers)
+        return StoryStep(id=s.id, pieces=pieces, text="".join(p.text for p in pieces), look_for=s.look_for, heat=heat.get(s.id),
+                         start=s.start, end=s.end, frame=s.reference_frame, additions=refs, timers=timers)
 
     def question(q) -> StoryQuestion:
         item, options = view.items[q.item_id], []
@@ -316,7 +362,7 @@ def build(tl: Timeline, measures: dict[str, float] | None = None) -> Story:
 
     chapters = [Chapter(kind="add", start=a, end=b, label=i.name or "Unknown ingredient", addition=i.id)
                 for i in shown for a, b in view.moments(i)]
-    chapters += [Chapter(kind="done" if e.kind == "state_change" else "action", start=e.start, end=e.end,
+    chapters += [Chapter(kind="action", start=e.start, end=e.end,
                          label=LABELS[e.kind]) for e in tl.events if e.kind != "add"]
     chapters += [Chapter(kind="done", start=m.start, end=m.end, label="Her sign that it is ready")
                  for m in tl.mentions if m.kind == "doneness"]
@@ -330,6 +376,17 @@ def build(tl: Timeline, measures: dict[str, float] | None = None) -> Story:
                else "It only looked like this for a moment.")
         left_out.append(LeftOut(id=i.id, name=i.name, why=why))
 
+    steps, used, kit = [step(s) for s in tl.steps], {canonical(i.name) for i in shown}, tl.help
+    said = [count(m.quote) for m in tl.mentions if m.kind == "serves"]
+    cooking = sum(t.seconds for s in steps for t in s.timers)
+    glance = Glance(
+        minutes=round(cooking / 60) or None, serves=next((n for n in said if n), None),
+        usual_minutes=(kit.minutes_low, kit.minutes_high) if kit and kit.minutes_low else None,
+        usual_serves=(kit.serves_low, kit.serves_high) if kit and kit.serves_low else None,
+        covers=kit.covers if kit else "unclear", missing=kit.missing if kit else None)
+    kinds = {t.split()[-1] for t in tl.tools}  # "deep frying pan" says more than her "pan"
+    tools = tl.tools + [m.gloss.lower() for m in tl.mentions if m.kind == "tool" and m.gloss.split()[-1].lower() not in kinds]
+
     films = {}
     for name, preset in (("short", "compact"), ("additions", "ingredients"), ("doneness", "doneness")):
         e = view.edit_list(preset)
@@ -340,7 +397,11 @@ def build(tl: Timeline, measures: dict[str, float] | None = None) -> Story:
         title=tl.title, duration=tl.duration, mode=tl.mode,
         trust={k: sources.count(k) for k in ("heard", "seen", "confirmed", "unknown")} | {"open": len(tl.questions)},
         ingredients=ingredients, additions=[addition(i) for i in shown], left_out=left_out,
-        steps=[step(s) for s in tl.steps], chapters=sorted(chapters, key=lambda c: (c.start, c.end, c.label)),
+        glance=glance, tools=list(dict.fromkeys(tools)), help=kit,
+        waiting=[Waiting(name=x.name, preparation=x.preparation, frame=x.frame) for x in tl.laid if x.name not in used],
+        tips=[Tip(text=m.gloss, quote=m.quote, start=m.start, end=m.end, step_id=step_of(m.start))
+              for m in tl.mentions if m.kind == "tip"],
+        steps=steps, chapters=sorted(chapters, key=lambda c: (c.start, c.end, c.label)),
         questions=[question(q) for q in tl.questions], films=films, lines=_lines(tl), notes=tl.coverage.notes,
         history=_history(tl))
 

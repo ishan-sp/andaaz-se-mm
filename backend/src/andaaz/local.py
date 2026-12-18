@@ -24,7 +24,8 @@ from urllib.parse import quote, unquote, urlsplit
 from botocore.exceptions import ClientError
 
 from . import sample, workflow
-from .api.handler import dispatch
+from .api import handler as api
+from .api.handler import RequestError, dispatch
 from .api.store import RecipeStore
 from .engine.contracts import Timeline
 from .engine.view import TimelineView
@@ -40,7 +41,13 @@ ROUTES = [(m, re.compile("^" + re.sub(r"\{\w+\}", "([^/]+)", p) + "$"), f"{m} {p
     ("POST", "/recipes"), ("GET", "/recipes"), ("GET", "/measures"), ("PUT", "/measures/{name}"),
     ("GET", "/recipes/{id}"), ("DELETE", "/recipes/{id}"), ("GET", "/recipes/{id}/story"),
     ("POST", "/recipes/{id}/process"), ("POST", "/recipes/{id}/answers"), ("POST", "/recipes/{id}/edits"),
+    ("POST", "/recipes/{id}/ask"),
     ("POST", "/recipes/{id}/coach")]]
+
+
+def models_off():
+    raise RequestError(503, "On this computer I can only find ingredients and change amounts, such as \"ghee was 3 "
+                            "tbsp\". Other questions use a paid model, which is off.")
 
 
 class Folder:
@@ -152,6 +159,7 @@ class Local:
         self.client = self.table.meta.client
         self.store, self.machine = RecipeStore(self.table), Machine(self.table, self.s3)
         self.saved = home / "table.json"
+        api.question_models = models_off
         if self.saved.exists():
             for row in json.loads(self.saved.read_text(encoding="utf-8")):
                 self.table.put_item(Item=self._plain(row))
@@ -173,7 +181,7 @@ class Local:
 
     def _seed(self) -> None:
         """Opens with a practice recipe, and the real clip if it is on this computer."""
-        if not self.store.get(USER, "practice"):
+        if self._outdated("practice", sample.timeline().model_dump_json().encode()):
             work = self.s3.path(f"work/{USER}/practice")
             if not (work / "proxy.mp4").exists():
                 work.mkdir(parents=True, exist_ok=True)
@@ -184,12 +192,21 @@ class Local:
                 prepare(source, work)
             self._ready("practice", sample.timeline())
         clip = self.home / "clip"
-        if (clip / "timeline.json").exists() and not self.store.get(USER, "clip"):
+        if (clip / "timeline.json").exists() and self._outdated("clip", (clip / "timeline.json").read_bytes()):
             work = self.s3.path(f"work/{USER}/clip")
             if not (work / "proxy.mp4").exists():
                 prepare(clip / "source", work)
             self._ready("clip", Timeline.model_validate_json((clip / "timeline.json").read_bytes()))
         self.keep()
+
+    def _outdated(self, recipe_id: str, made: bytes) -> bool:
+        """Missing, or made by an older engine. Then it starts afresh, without its edits."""
+        file = self.s3.path(f"work/{USER}/{recipe_id}/timeline.json")
+        if self.store.get(USER, recipe_id) and file.exists() and (
+                Timeline.model_validate_json(file.read_bytes()) == Timeline.model_validate_json(made)):
+            return False
+        self.table.delete_item(Key={"PK": f"USER#{USER}", "SK": f"RECIPE#{recipe_id}"})
+        return True
 
     def _ready(self, recipe_id: str, tl: Timeline) -> None:
         self.s3.put_object("", f"work/{USER}/{recipe_id}/timeline.json", tl.model_dump_json().encode())

@@ -9,7 +9,7 @@ SCHEMA_VERSION = 2
 
 Tense = Literal["upcoming", "now", "earlier", "afterthought"]
 Polarity = Literal["added", "not_added", "optional"]
-MentionKind = Literal["ingredient", "doneness", "duration"]
+MentionKind = Literal["ingredient", "doneness", "duration", "tip", "heat", "prep", "tool", "serves"]
 EventKind = Literal["add", "stir", "heat", "transfer", "state_change"]
 Group = Literal["matched", "silent", "unseen"]
 Mode = Literal["full", "visual_only", "speech_only"]
@@ -35,6 +35,7 @@ class RawMention(BaseModel):
     claimed_low: float | None = None
     claimed_high: float | None = None
     claimed_unit: str | None = None
+    gloss: str | None = Field(None, description="tip, heat, prep, tool and serves only: her meaning in plain English")
 
 
 class RawSpeech(BaseModel):
@@ -92,6 +93,42 @@ class RawRecipe(BaseModel):
     typical: list[Typical] = []
 
 
+class RawLaid(BaseModel):
+    ingredient: str
+    preparation: str | None = None
+    picture: int = Field(description="number of the frame that shows it best")
+    confidence: float = Field(ge=0, le=1)
+
+
+class RawSpread(BaseModel):
+    laid_out: list[RawLaid] = []
+    tools: list[str] = []
+
+
+class Trouble(BaseModel):
+    step: str | None = None
+    problem: str = Field(max_length=200)
+    rescue: str = Field(max_length=300)
+
+
+class Swap(BaseModel):
+    ingredient: str = Field(max_length=80)
+    instead: str = Field(max_length=120)
+    changes: str = Field("", max_length=200)
+
+
+class RawHelp(BaseModel):
+    covers: Literal["whole", "stops_early", "starts_late", "unclear"]
+    missing: str | None = Field(None, max_length=300)
+    minutes_low: int | None = None
+    minutes_high: int | None = None
+    serves_low: int | None = None
+    serves_high: int | None = None
+    problems: list[Trouble] = []
+    swaps: list[Swap] = []
+    keep: str | None = Field(None, max_length=300)
+
+
 # --- what the engine stores -------------------------------------------------------
 
 class Mention(BaseModel):
@@ -108,6 +145,7 @@ class Mention(BaseModel):
     amount_quote: str | None = None
     heard: Quantity | None = None  # parsed by code from amount_quote
     claimed: Quantity | None = None  # the model's reading when code cannot check it; only pre-fills a question
+    gloss: str | None = None  # her tip, heat, preparation, tool or number of people, in English
 
 
 class Event(BaseModel):
@@ -184,6 +222,19 @@ class AskDadi(BaseModel):
     suggestion: Quantity | None = None
 
 
+class Laid(BaseModel):
+    """An ingredient seen ready on the counter. Being there does not mean it was used."""
+
+    name: str
+    preparation: str | None = None
+    frame: float
+    confidence: float = 1.0
+
+
+class Help(RawHelp):
+    """General knowledge about the dish, not hers. Always shown apart."""
+
+
 class Gap(BaseModel):
     start: float
     end: float
@@ -222,6 +273,9 @@ class Timeline(BaseModel):
     items: list[Item] = []
     steps: list[WrittenStep] = []
     questions: list[AskDadi] = []
+    laid: list[Laid] = []
+    tools: list[str] = []
+    help: Help | None = None
     coverage: Coverage = Coverage()
     base_items: list[Item] = []  # before any correction, so edits can be replayed
     log: list[Correction] = []

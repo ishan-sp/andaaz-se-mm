@@ -17,8 +17,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..contracts import Quantity, Recipe
 from ..agents.coach import compare_photo, jpeg_bytes
-from ..engine import corrections, story
+from ..engine import assistant, corrections, story
 from ..engine.contracts import Correction, Timeline
+from ..engine.llm import Models
 from ..engine.view import TimelineView
 from ..transcript import LANGUAGES, frame_name
 from .store import Conflict, DailyLimit, RecipeStore
@@ -72,6 +73,13 @@ class Edit(BaseModel):
     answer: Reply | None = None
     correction: Correction | None = None
     revision: int | None = Field(None, ge=0)
+
+
+class Ask(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    text: str = Field(min_length=1, max_length=300)
+    at: float = Field(0, ge=0, allow_inf_nan=False)
 
 
 class Measure(BaseModel):
@@ -230,7 +238,7 @@ def tell(item: dict, tl: Timeline | None, sub: str, recipe_id: str, store: Recip
             return s3.generate_presigned_url(
                 "get_object", Params={"Bucket": bucket, "Key": f"work/{sub}/{recipe_id}/{path}"}, ExpiresIn=LINK_S)
 
-        times = {t for a in made.additions for t in a.frames} | {s.frame for s in made.steps if s.frame is not None}
+        times = {t for a in made.additions for t in a.frames} | {w.frame for w in made.waiting} | {s.frame for s in made.steps if s.frame is not None}
         made.media = story.Media(video=sign("proxy.mp4"), expires_in=LINK_S, frames={
             f"{t:g}": sign(f"frames/{frame_name(min(round(t * 2) / 2, last))}") for t in sorted(times)})
     made.version = int(item["version"])
@@ -309,6 +317,37 @@ def edit(event: dict, item: dict, sub: str, recipe_id: str, store: RecipeStore, 
         latest = timeline_of(fresh, sub, recipe_id, s3, bucket)
         raise RequestError(409, stale, story=tell(fresh, latest, sub, recipe_id, store, s3, bucket)) from None
     return response(200, tell(saved, new, sub, recipe_id, store, s3, bucket))
+
+
+MAX_ASKS = 100  # per recipe, so nobody can run up a bill
+
+
+def question_models() -> Models:
+    return Models(assistant.CAP)
+
+
+def ask(event: dict, item: dict, sub: str, recipe_id: str, store: RecipeStore, s3, bucket: str) -> dict:
+    request = body(event, Ask)
+    if item["status"] != "READY":
+        raise Conflict
+    tl = timeline_of(item, sub, recipe_id, s3, bucket)
+    if tl is None:
+        raise RequestError(410, "The recording is no longer kept, so questions about it can't be answered.")
+
+    def models() -> Models:
+        ready = question_models()
+        if not store.count_ask(sub, recipe_id, MAX_ASKS):
+            raise RequestError(429, "This recipe has reached its limit of questions.")
+        return ready
+
+    try:
+        reply = assistant.ask(tl, request.text, request.at, models)
+    except RequestError:
+        raise
+    except Exception as exc:
+        log.warning("question not answered: %s", type(exc).__name__)
+        raise RequestError(503, "I couldn't answer that just now. Try again in a moment.") from exc
+    return response(200, reply.model_dump(mode="json", exclude_none=True))
 
 
 def answer(event: dict, item: dict, sub: str, recipe_id: str, store: RecipeStore, s3, bucket: str) -> dict:
@@ -412,6 +451,8 @@ def dispatch(event: dict, store: RecipeStore, s3, bucket: str, sfn, arn: str) ->
                 raise Conflict
             tl = timeline_of(item, sub, recipe_id, s3, bucket)
             return response(200, tell(item, tl, sub, recipe_id, store, s3, bucket))
+        if route == "POST /recipes/{id}/ask":
+            return ask(event, item, sub, recipe_id, store, s3, bucket)
         if route == "POST /recipes/{id}/edits":
             return edit(event, item, sub, recipe_id, store, s3, bucket)
         if route == "POST /recipes/{id}/coach":

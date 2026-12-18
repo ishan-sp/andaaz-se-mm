@@ -27,7 +27,7 @@ EMBED_MODEL = "amazon.titan-embed-image-v1"
 FOUNDATION = ["anthropic.claude-haiku-4-5-20251001-v1:0", "anthropic.claude-sonnet-4-6"]
 ROUTES = [("POST", "/recipes"), ("GET", "/recipes"), ("GET", "/recipes/{id}"),
            ("POST", "/recipes/{id}/process"), ("POST", "/recipes/{id}/answers"), ("GET", "/recipes/{id}/story"),
-          ("POST", "/recipes/{id}/edits"), ("DELETE", "/recipes/{id}"),
+          ("POST", "/recipes/{id}/edits"), ("POST", "/recipes/{id}/ask"), ("DELETE", "/recipes/{id}"),
            ("POST", "/recipes/{id}/coach"), ("GET", "/measures"), ("PUT", "/measures/{name}")]
 
 
@@ -217,7 +217,7 @@ class AndaazStack(Stack):
 
         # --- API ------------------------------------------------------------------
         api_fn = core("Api", "andaaz.api.handler.handler", timeout=25,
-                      environment={"STATE_MACHINE_ARN": machine.state_machine_arn})
+                      environment={"STATE_MACHINE_ARN": machine.state_machine_arn, "FAST_MODEL": FAST_MODEL})
         table.grant(api_fn, "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query",
                     "dynamodb:UpdateItem", "dynamodb:DeleteItem")
         bucket.grant_put(api_fn, "raw/*")
@@ -227,8 +227,7 @@ class AndaazStack(Stack):
         bucket.grant_delete(api_fn, "work/*")
         api_fn.add_to_role_policy(iam.PolicyStatement(
             actions=["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
-            resources=[f"arn:aws:bedrock:{REGION}:{self.account}:inference-profile/{VISION_MODEL}",
-                       f"arn:aws:bedrock:*::foundation-model/{FOUNDATION[1]}"],
+            resources=fast + sonnet,  # questions, and comparing photos
         ))
         machine.grant_start_execution(api_fn)
 

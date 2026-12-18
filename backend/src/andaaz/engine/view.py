@@ -5,8 +5,8 @@ from typing import Literal
 from ..contracts import Ingredient, Question, Recipe, Step
 from .audit import SLOT, phrase, plain_text
 from .contracts import Cut, EditList, Event, Evidence, Gap, Item, Moment, Timeline
-from .numbers import show
-from .reconcile import canonical
+from .numbers import kitchen, show
+from .reconcile import REPEAT_S, canonical
 
 Preset = Literal["full", "compact", "ingredients", "doneness"]
 SNAP_S = 0.4
@@ -102,6 +102,8 @@ class TimelineView:
             parts.append("The amount is in her words.")
         elif source == "seen":
             parts.append(f"The amount is estimated from the video, judged against the {item.scale_reference}.")
+            if kitchen(item.quantity) != item.quantity:
+                parts.append(f"The exact estimate is {show(item.quantity)}.")
         elif source == "confirmed":
             parts.append("A person confirmed the amount.")
         else:
@@ -142,12 +144,20 @@ class TimelineView:
         return self.cut(thing.start, thing.end, caption, pad)
 
     def moments(self, item: Item) -> list[tuple[float, float]]:
-        """Each time this ingredient goes in. One addition can be several pours."""
+        """When this goes in. Tipping a bowl three times is one moment, unless something else went in between."""
         if item.placed or not item.event_ids:
             return [(item.start, item.end)]
         spans = sorted((self.events[e].start, self.events[e].end) for e in item.event_ids)
         # Glimpses before the real one, such as pointing at the bowl, are not part of it.
-        return [s for s in spans if s[1] >= item.start] or [(item.start, item.end)]
+        out: list[tuple[float, float]] = []
+        for a, b in (s for s in spans if s[1] >= item.start):
+            apart = not out or a - out[-1][1] > REPEAT_S or any(
+                o is not item and o.included and o.event_ids and out[-1][1] < o.start < a for o in self.tl.items)
+            if apart:
+                out.append((a, b))
+            else:
+                out[-1] = out[-1][0], max(out[-1][1], b)
+        return out or [(item.start, item.end)]
 
     def _pieces(self) -> list[tuple[int, Cut]]:
         """Candidates for the short film. Low numbers matter most."""
@@ -250,7 +260,7 @@ class TimelineView:
         return Recipe(
             title=self.tl.title, steps=list(self.steps().values()),
             ingredients=[Ingredient(
-                name=i.name + (" (optional)" if i.polarity == "optional" else ""), quantity=i.quantity, cue_id=i.id,
+                name=i.name + (" (optional)" if i.polarity == "optional" else ""), quantity=kitchen(i.quantity), cue_id=i.id,
                 typical=show(i.typical) if i.typical and i.quantity.source == "unknown" else None)
                 for i in self._live()],
             # The current screens only know how to ask for an amount. The rest stay on the timeline.

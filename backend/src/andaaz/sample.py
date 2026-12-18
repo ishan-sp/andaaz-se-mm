@@ -1,12 +1,24 @@
 """A made-up kitchen with every kind of ambiguity, for trying the app without a real recording."""
 from .contracts import Quantity, StepSpan, Word
 from .engine import audit, questions
-from .engine.contracts import Coverage, Event, Gap, Mention, RawRecipe, Timeline, Typical
+from .engine.contracts import Coverage, Event, Gap, Help, Laid, Mention, RawRecipe, Timeline, Typical
 from .engine.reconcile import reconcile
 from .engine.story import Story, build
 
 TITLE = "Gajar ka halwa (sample data)"
 SECONDS = 120
+
+
+LAID = [Laid(name="carrot", preparation="grated", frame=2), Laid(name="sugar", frame=2), Laid(name="milk", frame=2),
+        Laid(name="khoya", preparation="crumbled", frame=2)]
+HELP = Help(
+    covers="stops_early", missing="The video ends before the halwa has dried out and the ghee separates.",
+    minutes_low=45, minutes_high=60, serves_low=4, serves_high=6,
+    problems=[{"step": "s3", "problem": "The milk sticks to the bottom.",
+               "rescue": "Lower the heat and scrape the pan every minute."},
+              {"step": None, "problem": "The halwa stays watery.", "rescue": "Keep cooking without a lid, stirring often."}],
+    swaps=[{"ingredient": "ghee", "instead": "unsalted butter", "changes": "Less nutty, and it browns sooner."}],
+    keep="Cool it, cover it and keep it in the fridge for up to 3 days.")
 
 
 def _said(low, unit, high=None):
@@ -17,11 +29,16 @@ def timeline() -> Timeline:
     # (time, words, kind, ingredient, tense, polarity, amount)
     speech = [
         (2, "aaj gajar ka halwa banayenge", None, None, None, None, None),
+        (4, "chaar logon ke liye", "serves", None, "now", "added", "serves four people"),
         (8, "do chammach ghee", "ingredient", "ghee", "now", "added", _said(2, "tbsp")),
+        (12, "dheemi aanch par", "heat", None, "now", "added", "low heat"),
         (20, "gajar daal do", "ingredient", "carrot", "now", "added", None),
+        (24, "kaddukas ki hui", "prep", "carrot", "now", "added", "grated"),
         (30, "paanch minute bhuno", "duration", None, "now", "added", _said(5, "min")),
         (34, "jab tak rang gehra na ho jaye", "doneness", None, "now", "added", None),
         (44, "ek litre doodh", "ingredient", "milk", "now", "added", _said(1, "litre")),
+        (50, "dheere dheere daalna warna phat jayega", "tip", None, "now", "added",
+         "Pour the milk slowly, or it will split."),
         (66, "aadha cup cheeni", "ingredient", "sugar", "now", "added", _said(0.5, "cup")),
         (69, "nahi paun cup cheeni", "ingredient", "sugar", "now", "added", _said(0.75, "cup")),
         (80, "thoda sa elaichi", "ingredient", "cardamom", "now", "added", None),
@@ -38,7 +55,7 @@ def timeline() -> Timeline:
         if kind:
             mentions.append(Mention(id=f"m{n}", kind=kind, first_word=first, last_word=len(words) - 1, start=t,
                                     end=words[-1].end, quote=text, ingredient=name, tense=tense, polarity=polarity,
-                                    heard=heard))
+                                    **{"gloss" if isinstance(heard, str) else "heard": heard}))
     marks = [next(w.i for w in words if w.start >= t) for t in (0, 20, 44, 66, 88)]
     spans = [StepSpan(id="x", first_word=a, last_word=b - 1) for a, b in zip(marks, [*marks[1:], len(words)])]
 
@@ -75,8 +92,8 @@ def timeline() -> Timeline:
     assert not audit.audit(raw, plans), audit.audit(raw, plans)
     return audit.enforce(Timeline(
         title=TITLE, duration=SECONDS, mode="full", words=words, mentions=mentions, events=events, items=items,
-        silences=[(4.6, 7.4), (12, 19), (50, 59)], steps=audit.written(raw, plans),
-        questions=questions.build(items, events),
+        silences=[(6, 7.4), (14, 19), (54, 59)], steps=audit.written(raw, plans),
+        questions=questions.build(items, events, LAID), laid=LAID, tools=["heavy pan", "wooden spoon"], help=HELP,
         coverage=Coverage(partial=True, gaps=[Gap(start=51, end=58, reason="Too dark to see.")])))
 
 

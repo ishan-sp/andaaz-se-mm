@@ -1,15 +1,18 @@
 """Speech to mentions. The model points at words by number; code reads the times and amounts."""
 import logging
+import re
 from concurrent.futures import ThreadPoolExecutor
 
 from pydantic import ValidationError
 
 from ..contracts import Quantity, StepSpan, Word
 from .contracts import Gap, Mention, RawMention, RawSpeech
-from .numbers import TIME_UNITS, parse_amount
+from .numbers import TIME_UNITS, count, has_number, parse_amount
 from .reconcile import canonical
 
 log = logging.getLogger(__name__)
+FLAME = re.compile(r"\b(low|medium|high|slow|gentle|strong|full|flame)\b", re.I)
+NOTES = ("tip", "heat", "prep", "tool", "serves")
 BLOCK, OWN = 600, 500  # each block reads 100 words past the part it answers for
 
 PROMPT = """You mark up a home cook's commentary, often mixed Hindi and English or another Indian language.
@@ -21,6 +24,13 @@ mentions:
   Mark each time it is added, not every time the word is said.
 - doneness: how food should look, smell, sound or feel before moving on (jab tak lal na ho jaye).
 - duration: how long something cooks or rests.
+- tip: advice, a warning or a reason worth keeping (doodh dheere daalo warna phat jayega). Not plain instructions.
+- heat: how strong the flame is (dheemi aanch). Waiting until something is hot is doneness, not heat.
+- prep: how an ingredient is prepared before it goes in (kaddukas ki hui gajar). Fill ingredient.
+- tool: cookware she names (kadhai, chalni).
+- serves: for how many people it is (chaar logon ke liye).
+gloss: for tip, heat, prep, tool and serves only, what she means in a few plain English words. Add nothing she did not
+  say. heat reads like "low heat", prep like "grated", tool like "deep pan".
 tense of an ingredient:
 - now: being added as she speaks
 - upcoming: about to be added (ab ghee daalungi)
@@ -57,14 +67,20 @@ def _mention(raw: RawMention, words: list[Word], duration: float) -> Mention | N
     name = canonical(raw.ingredient)
     if raw.kind == "ingredient" and not name:
         return None
-    quote, heard, claimed = _amount(raw, words)
+    if raw.kind == "heat" and not FLAME.search(raw.gloss or ""):  # "jab garam ho jaye" is a sign, not a flame
+        raw = raw.model_copy(update={"kind": "doneness"})
+    quote, heard, claimed = _amount(raw, words) if raw.kind not in NOTES else (None, None, None)
+    said = " ".join(w.text for w in words[raw.first_word:raw.last_word + 1])
+    gloss = " ".join((raw.gloss or "").split())[:200] or None if raw.kind in NOTES else None
+    if raw.kind in NOTES and (not gloss or has_number(gloss) and not has_number(said) and count(said) is None):
+        return None  # nothing to show, or a number she did not say
     if raw.kind == "duration" and not heard:
         return None
     start = min(words[raw.first_word].start, duration)
     return Mention(id="", kind=raw.kind, first_word=raw.first_word, last_word=raw.last_word, start=start,
                    end=min(max(words[raw.last_word].end, start), duration),
-                   quote=" ".join(w.text for w in words[raw.first_word:raw.last_word + 1]),
-                   ingredient=name if raw.kind == "ingredient" else None, tense=raw.tense, polarity=raw.polarity,
+                   quote=said, gloss=gloss,
+                   ingredient=name if raw.kind in ("ingredient", "prep") else None, tense=raw.tense, polarity=raw.polarity,
                    amount_quote=quote, heard=heard, claimed=claimed)
 
 

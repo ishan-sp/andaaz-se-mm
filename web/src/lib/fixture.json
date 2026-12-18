@@ -11,10 +11,25 @@
   "unknown": 5,
   "open": 7
  },
+ "glance": {
+  "minutes": 5,
+  "usual_minutes": [
+   45,
+   60
+  ],
+  "serves": 4,
+  "usual_serves": [
+   4,
+   6
+  ],
+  "covers": "stops_early",
+  "missing": "The video ends before the halwa has dried out and the ghee separates."
+ },
  "ingredients": [
   {
    "key": "ghee",
    "name": "ghee",
+   "preparation": null,
    "optional": false,
    "total": {
     "amounts": [
@@ -34,6 +49,7 @@
   {
    "key": "carrot",
    "name": "carrot",
+   "preparation": "grated",
    "optional": false,
    "total": {
     "amounts": [
@@ -52,6 +68,7 @@
   {
    "key": "milk",
    "name": "milk",
+   "preparation": null,
    "optional": false,
    "total": {
     "amounts": [
@@ -71,6 +88,7 @@
   {
    "key": "sugar",
    "name": "sugar",
+   "preparation": null,
    "optional": false,
    "total": {
     "amounts": [],
@@ -83,6 +101,7 @@
   {
    "key": "cardamom",
    "name": "cardamom",
+   "preparation": null,
    "optional": false,
    "total": {
     "amounts": [],
@@ -95,6 +114,7 @@
   {
    "key": "cashew-optional",
    "name": "cashew",
+   "preparation": null,
    "optional": true,
    "total": {
     "amounts": [],
@@ -107,6 +127,7 @@
   {
    "key": "saffron",
    "name": "saffron",
+   "preparation": null,
    "optional": false,
    "total": {
     "amounts": [],
@@ -130,6 +151,7 @@
      "end": 11.0
     }
    ],
+   "pours": 1,
    "amount": {
     "low": 2.0,
     "high": 2.0,
@@ -165,6 +187,7 @@
      "end": 29.0
     }
    ],
+   "pours": 1,
    "amount": {
     "low": 3.0,
     "high": 4.0,
@@ -201,6 +224,7 @@
      "end": 48.0
     }
    ],
+   "pours": 1,
    "amount": {
     "low": 1.0,
     "high": 1.0,
@@ -236,6 +260,7 @@
      "end": 62.0
     }
    ],
+   "pours": 1,
    "amount": null,
    "source": "unknown",
    "status": "ask",
@@ -265,6 +290,7 @@
      "end": 70.0
     }
    ],
+   "pours": 1,
    "amount": null,
    "source": "unknown",
    "status": "ask",
@@ -297,6 +323,7 @@
      "end": 82.0
     }
    ],
+   "pours": 1,
    "amount": null,
    "source": "unknown",
    "status": "ask",
@@ -332,6 +359,7 @@
      "end": 90.0
     }
    ],
+   "pours": 1,
    "amount": {
     "low": 1.0,
     "high": 1.0,
@@ -367,6 +395,7 @@
      "end": 98.0
     }
    ],
+   "pours": 1,
    "amount": null,
    "source": "unknown",
    "status": "ask",
@@ -398,6 +427,7 @@
      "end": 112.2
     }
    ],
+   "pours": 1,
    "amount": null,
    "source": "unknown",
    "status": "ask",
@@ -426,6 +456,7 @@
      "end": 75.0
     }
    ],
+   "pours": 1,
    "amount": null,
    "source": "unknown",
    "status": "ask",
@@ -455,6 +486,7 @@
      "end": 101.0
     }
    ],
+   "pours": 1,
    "amount": null,
    "source": "unknown",
    "status": "ask",
@@ -480,6 +512,54 @@
    "why": "She said not to add it."
   }
  ],
+ "waiting": [
+  {
+   "name": "khoya",
+   "preparation": "crumbled",
+   "frame": 2.0
+  }
+ ],
+ "tools": [
+  "heavy pan",
+  "wooden spoon"
+ ],
+ "tips": [
+  {
+   "text": "Pour the milk slowly, or it will split.",
+   "quote": "dheere dheere daalna warna phat jayega",
+   "start": 50.0,
+   "end": 52.65,
+   "step_id": "s3"
+  }
+ ],
+ "help": {
+  "covers": "stops_early",
+  "missing": "The video ends before the halwa has dried out and the ghee separates.",
+  "minutes_low": 45,
+  "minutes_high": 60,
+  "serves_low": 4,
+  "serves_high": 6,
+  "problems": [
+   {
+    "step": "s3",
+    "problem": "The milk sticks to the bottom.",
+    "rescue": "Lower the heat and scrape the pan every minute."
+   },
+   {
+    "step": null,
+    "problem": "The halwa stays watery.",
+    "rescue": "Keep cooking without a lid, stirring often."
+   }
+  ],
+  "swaps": [
+   {
+    "ingredient": "ghee",
+    "instead": "unsalted butter",
+    "changes": "Less nutty, and it browns sooner."
+   }
+  ],
+  "keep": "Cool it, cover it and keep it in the fridge for up to 3 days."
+ },
  "steps": [
   {
    "id": "s1",
@@ -499,9 +579,10 @@
    ],
    "text": "Melt 2 tbsp ghee in a heavy pan.",
    "look_for": null,
+   "heat": "low heat",
    "start": 2.0,
-   "end": 11.0,
-   "frame": 11.0,
+   "end": 13.3,
+   "frame": 13.3,
    "additions": [
     "i1"
    ],
@@ -515,7 +596,7 @@
      "addition": null
     },
     {
-     "text": "3–4 cup carrot",
+     "text": "about 3–4 cup carrot",
      "addition": "i2"
     },
     {
@@ -531,8 +612,9 @@
      "addition": null
     }
    ],
-   "text": "Add 3–4 cup carrot and stir for 5 min.",
+   "text": "Add about 3–4 cup carrot and stir for 5 min.",
    "look_for": "The colour turns deep.",
+   "heat": null,
    "start": 20.0,
    "end": 41.0,
    "frame": 41.0,
@@ -572,6 +654,7 @@
    ],
    "text": "Pour in 1 litre milk, then more milk, and let it thicken.",
    "look_for": null,
+   "heat": null,
    "start": 44.0,
    "end": 62.0,
    "frame": 62.0,
@@ -607,6 +690,7 @@
    ],
    "text": "Stir in sugar and cardamom.",
    "look_for": null,
+   "heat": null,
    "start": 66.0,
    "end": 82.0,
    "frame": 82.0,
@@ -650,6 +734,7 @@
    ],
    "text": "Finish with 1 tbsp ghee, cashew (optional) and saffron.",
    "look_for": null,
+   "heat": null,
    "start": 88.0,
    "end": 112.2,
    "frame": 112.2,
@@ -691,7 +776,7 @@
    "addition": null
   },
   {
-   "kind": "done",
+   "kind": "action",
    "start": 36.0,
    "end": 41.0,
    "label": "It changes",
@@ -777,7 +862,14 @@
    "effect": "Names it in the recipe. Unnamed, it is left out.",
    "start": 74.0,
    "end": 75.0,
-   "options": [],
+   "options": [
+    {
+     "value": "khoya",
+     "label": "khoya",
+     "start": null,
+     "end": null
+    }
+   ],
    "amounts": [],
    "suggestion": null,
    "suggestion_label": null
@@ -908,13 +1000,13 @@
     },
     {
      "start": 20.45,
-     "end": 24.5,
-     "caption": "3–4 cup carrot"
+     "end": 24.849999999999998,
+     "caption": "about 3–4 cup carrot"
     },
     {
      "start": 27.0,
      "end": 29.3,
-     "caption": "3–4 cup carrot"
+     "caption": "about 3–4 cup carrot"
     },
     {
      "start": 33.7,
@@ -962,7 +1054,7 @@
      "caption": "saffron"
     }
    ],
-   "seconds": 35.75,
+   "seconds": 36.1,
    "left_out": 0
   },
   "additions": {
@@ -975,7 +1067,7 @@
     {
      "start": 20.45,
      "end": 29.5,
-     "caption": "3–4 cup carrot"
+     "caption": "about 3–4 cup carrot"
     },
     {
      "start": 44.45,
@@ -1031,8 +1123,8 @@
  "lines": [
   {
    "start": 2.0,
-   "end": 4.2,
-   "text": "aaj gajar ka halwa banayenge"
+   "end": 5.75,
+   "text": "aaj gajar ka halwa banayenge chaar logon ke liye"
   },
   {
    "start": 8.0,
@@ -1040,9 +1132,19 @@
    "text": "do chammach ghee"
   },
   {
+   "start": 12.0,
+   "end": 13.3,
+   "text": "dheemi aanch par"
+  },
+  {
    "start": 20.0,
    "end": 21.299999999999997,
    "text": "gajar daal do"
+  },
+  {
+   "start": 24.0,
+   "end": 25.299999999999997,
+   "text": "kaddukas ki hui"
   },
   {
    "start": 30.0,
@@ -1058,6 +1160,11 @@
    "start": 44.0,
    "end": 45.3,
    "text": "ek litre doodh"
+  },
+  {
+   "start": 50.0,
+   "end": 52.65,
+   "text": "dheere dheere daalna warna phat jayega"
   },
   {
    "start": 66.0,

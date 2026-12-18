@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 from ..contracts import Quantity, StepSpan, Word
 from .contracts import Event, Item, Mention, RawRecipe, Timeline, WrittenStep
-from .numbers import has_number, show
+from .numbers import has_number, kitchen, show
 
 SLOT = re.compile(r"\{(item|time):([a-z]\d+)\}")
 STEP_BREAK_S = 8.0
@@ -118,7 +118,8 @@ def written(raw: RawRecipe, plans: list[StepPlan]) -> list[WrittenStep]:
 
 
 def phrase(item: Item) -> str:
-    amount = f"{show(item.quantity)} " if item.quantity.source != "unknown" else ""
+    q = item.quantity
+    amount = f"{'about ' if q.source == 'seen' else ''}{show(kitchen(q))} " if q.source != "unknown" else ""
     return f"{amount}{item.name}{' (optional)' if item.polarity == 'optional' else ''}"
 
 

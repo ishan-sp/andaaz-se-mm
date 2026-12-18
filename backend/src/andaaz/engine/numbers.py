@@ -151,6 +151,50 @@ def unit_name(text: str | None) -> str | None:
     return UNITS.get(toks[-1]) if toks else None
 
 
+def count(text: str) -> int | None:
+    """The one whole number in "chaar logon ke liye". None if there are none or several."""
+    toks, i, found = _tokens(text), 0, []
+    while i < len(toks):
+        got = _number(toks, i)
+        if got:
+            found.append(got[0])
+        i = got[1] if got else i + 1
+    return int(found[0]) if len(found) == 1 and found[0].denominator == 1 and 0 < found[0] <= 100 else None
+
+
+def _nearest(value: float, unit: str) -> float:
+    if unit in ("g", "ml"):
+        step = 5 if value < 100 else 10 if value < 250 else 25
+    elif unit in ("kg", "litre"):
+        step = 0.05 if value < 0.25 else 0.25
+    else:
+        step = 1 if unit == "pieces" or value >= 5 else 0.25 if value < 1 else 0.5
+    return round(max(step, round(value / step) * step), 3)
+
+
+def kitchen(q: Quantity) -> Quantity:
+    """An estimate the way a cook would say it: 1½–2 tsp, not 6.5–10 ml. What she said is never touched."""
+    if q.source != "seen":
+        return q
+    low, high, unit = q.low, q.high, q.unit
+    if unit == "ml" and high <= 60:
+        unit, size = ("tsp", 5) if high < 15 else ("tbsp", 15)
+        low, high = low / size, high / size
+    elif unit == "g" and high >= 1000:
+        low, high, unit = low / 1000, high / 1000, "kg"
+    return Quantity(source="seen", low=_nearest(low, unit), high=_nearest(high, unit), unit=unit)
+
+
+PARTS_SHOWN = {0.25: "¼", 0.5: "½", 0.75: "¾"}
+
+
+def _plain(value: float, unit: str) -> str:
+    whole, part = int(value), round(value % 1, 3)
+    if part in PARTS_SHOWN and unit not in ("g", "kg", "ml", "litre", *TIME_UNITS):
+        return f"{whole or ''}{PARTS_SHOWN[part]}"
+    return f"{value:g}"
+
+
 def show(q: Quantity) -> str:
-    low, high = f"{q.low:g}", f"{q.high:g}"
+    low, high = _plain(q.low, q.unit), _plain(q.high, q.unit)
     return f"{low if low == high else f'{low}–{high}'} {q.unit}"

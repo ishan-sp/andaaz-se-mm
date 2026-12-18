@@ -134,7 +134,7 @@ def test_a_retry_pays_only_for_what_is_missing():
     assert stages.run_all(ctx) == first and len(models.calls) == done
     del s3.files[f"{ctx.files.base}/{ctx.files.run}/compose.json"]
     stages.run_all(ctx)
-    assert models.calls[done:] == ["RawRecipe"]
+    assert models.calls[done:] == ["RawRecipe", "RawHelp"]
 
 
 def test_a_new_upload_or_language_does_not_reuse_old_results():

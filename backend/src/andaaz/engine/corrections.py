@@ -99,7 +99,7 @@ def _replay(tl: Timeline, log: list[Correction], revision: int) -> Timeline:
         _edit(items, c, tl, n)
     return tl.model_copy(deep=True, update={
         "items": items, "base_items": [i.model_copy(deep=True) for i in base], "log": log, "revision": revision,
-        "questions": questions.build(items, tl.events)})
+        "questions": questions.build(items, tl.events, tl.laid)})
 
 
 def replay(tl: Timeline, log: list[Correction], revision: int) -> Timeline:
