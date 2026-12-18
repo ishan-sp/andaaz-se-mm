@@ -7,6 +7,7 @@ from statistics import median
 from ..contracts import Quantity
 from . import questions
 from .contracts import Correction, Event, Item, Timeline
+from .numbers import show
 
 
 class CorrectionError(ValueError):
@@ -53,6 +54,9 @@ def _edit(items: list[Item], c: Correction, tl: Timeline, n: int) -> None:
             raise CorrectionError("Give a low amount, a high amount and a unit.")
         item.quantity = Quantity(source="confirmed", low=c.low, high=c.high, unit=c.unit)
         item.certain, item.typical, item.suggestion = True, None, None
+        item.heard_options, item.conflict, item.polarity = [], None, "added"
+    elif c.op == "separate":
+        item.separate = item.certain = True
     elif c.op == "confirm":
         item.certain, item.rejected, item.conflict, item.polarity = True, False, None, "added"
         item.ambiguous_with = []
@@ -64,23 +68,26 @@ def _edit(items: list[Item], c: Correction, tl: Timeline, n: int) -> None:
         item.name, item.certain = c.name.strip(), True
     elif c.op == "retime":
         item.start, item.end = _span(c, tl)
-        item.ambiguous_with = []
+        item.ambiguous_with, item.placed = [], True
     elif c.op == "choose_event":
         event = next((e for e in tl.events if e.id == c.other_id), None)
         if event is None or event.id not in [*item.ambiguous_with, *item.event_ids]:
             raise CorrectionError("That moment is not one of the choices.")
         move_to(items, item, event)
-        item.certain = True
+        item.certain, item.placed = True, False
     elif c.op == "merge":
         other = _find(items, c.other_id)
         if other is item:
             raise CorrectionError("Choose two different items.")
         if item.quantity.source == "unknown":
-            for field in ("quantity", "evidence_frames", "scale_reference"):
+            for field in ("quantity", "evidence_frames", "scale_reference", "heard_options", "suggestion", "typical"):
                 setattr(item, field, getattr(other, field))
+        if other.event_ids and not item.event_ids and not item.placed:  # only said so far: the other shows when
+            item.start, item.end, item.group = other.start, other.end, "matched"
+        elif other.event_ids and other.start < item.start and not item.placed:
+            item.start, item.end = other.start, other.end
         item.mention_ids += other.mention_ids
         item.event_ids += other.event_ids
-        item.start, item.end = min(item.start, other.start), max(item.end, other.end)
         item.name = item.name or other.name
         items.remove(other)
 
@@ -93,6 +100,46 @@ def _replay(tl: Timeline, log: list[Correction], revision: int) -> Timeline:
     return tl.model_copy(deep=True, update={
         "items": items, "base_items": [i.model_copy(deep=True) for i in base], "log": log, "revision": revision,
         "questions": questions.build(items, tl.events)})
+
+
+def replay(tl: Timeline, log: list[Correction], revision: int) -> Timeline:
+    """The engine's timeline with a saved list of edits on top."""
+    if not 0 <= revision <= len(log):
+        raise CorrectionError("No such version.")
+    return _replay(tl, log, revision)
+
+
+def answer(tl: Timeline, question_id: str, choice: str | None = None, low: float | None = None,
+           high: float | None = None, unit: str | None = None) -> Correction:
+    """Turns an answer into the edit it stands for."""
+    q = next((q for q in tl.questions if q.id == question_id), None)
+    if q is None:
+        raise CorrectionError("This question is already settled.")
+    if low is not None and q.kind in ("amount", "which_amount", "same_or_more"):
+        return Correction(op="set_amount", item_id=q.item_id, low=low, high=low if high is None else high, unit=unit)
+    ops = {("was_it_added", "Yes"): "confirm", ("was_it_added", "No"): "reject",
+           ("same_or_more", "extra"): "separate", ("what_was_this", "nothing"): "reject"}
+    if (q.kind, choice) in ops:
+        return Correction(op=ops[q.kind, choice], item_id=q.item_id)
+    if q.kind == "same_or_more" and choice == "part":
+        return Correction(op="merge", item_id=q.other_id, other_id=q.item_id)
+    if q.kind == "which_one" and choice in q.options:
+        return Correction(op="choose_event", item_id=q.item_id, other_id=choice)
+    if q.kind == "what_was_this" and choice and choice.strip():
+        return Correction(op="rename", item_id=q.item_id, name=choice.strip()[:80])
+    raise CorrectionError("That is not one of the answers.")
+
+
+def describe(tl: Timeline, c: Correction) -> str:
+    """One line of history, using the names as they were just before the edit."""
+    names = {i.id: i.name or "something" for i in tl.items}
+    name = names.get(c.item_id, "something")
+    if c.op == "set_amount":
+        return f"{name}: {show(Quantity(source='confirmed', low=c.low, high=c.high, unit=c.unit))}"
+    return {"confirm": f"{name} was added", "reject": f"{name} was not added", "rename": f"{name} is {c.name}",
+            "retime": f"{name}: moved to another moment", "choose_event": f"{name}: moment chosen",
+            "merge": f"{name}: two additions joined", "separate": f"{name}: counted as extra",
+            "add": f"{c.name} added"}[c.op]
 
 
 def apply(tl: Timeline, c: Correction) -> Timeline:

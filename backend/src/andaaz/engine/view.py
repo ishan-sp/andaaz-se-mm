@@ -10,8 +10,31 @@ from .reconcile import canonical
 
 Preset = Literal["full", "compact", "ingredients", "doneness"]
 SNAP_S = 0.4
+FILM_S = 90.0  # the short film is never longer than this, or half the video
+LONG_POUR_S = 6.0
 WHY = {"matched": "She said it and the video shows it.", "silent": "The video shows it. She did not mention it.",
        "unseen": "She said it. It was not visible in the video."}
+
+
+def _join(cuts: list[Cut]) -> list[Cut]:
+    """In time order, with anything that touches joined."""
+    out: list[Cut] = []
+    for c in sorted(cuts, key=lambda c: (c.start, c.end)):
+        if c.end <= c.start:
+            continue
+        if out and c.start <= out[-1].end:
+            last = out[-1]
+            last.end = max(last.end, c.end)
+            last.item_ids = list(dict.fromkeys([*last.item_ids, *c.item_ids]))
+            if c.caption and c.caption not in last.caption:
+                last.caption = f"{last.caption} · {c.caption}" if last.caption else c.caption
+        else:
+            out.append(c.model_copy(deep=True))
+    return out
+
+
+def _length(cuts: list[Cut]) -> float:
+    return sum(c.end - c.start for c in cuts)
 
 
 class TimelineView:
@@ -20,6 +43,7 @@ class TimelineView:
         self.items = {i.id: i for i in tl.items}
         self.events = {e.id: e for e in tl.events}
         self.mentions = {m.id: m for m in tl.mentions}
+        self._templates = cache(self._write)
         self.steps = cache(self._steps)  # a view never changes, so write the steps once
 
     # --- moving through the video -----------------------------------------------
@@ -117,38 +141,64 @@ class TimelineView:
         caption = self.steps()[step.id].instruction if step else phrase(thing) if isinstance(thing, Item) and thing.name else ""
         return self.cut(thing.start, thing.end, caption, pad)
 
+    def moments(self, item: Item) -> list[tuple[float, float]]:
+        """Each time this ingredient goes in. One addition can be several pours."""
+        if item.placed or not item.event_ids:
+            return [(item.start, item.end)]
+        spans = sorted((self.events[e].start, self.events[e].end) for e in item.event_ids)
+        # Glimpses before the real one, such as pointing at the bowl, are not part of it.
+        return [s for s in spans if s[1] >= item.start] or [(item.start, item.end)]
+
+    def _pieces(self) -> list[tuple[int, Cut]]:
+        """Candidates for the short film. Low numbers matter most."""
+        out: list[tuple[int, Cut]] = []
+        steps = self.steps()
+        for item in self._live():
+            for n, (a, b) in enumerate(self.moments(item)):
+                long = b - a > LONG_POUR_S
+                first = self.cut(a - 0.5, a + 3.5 if long else b + 0.5, phrase(item))
+                first.item_ids = [item.id]
+                out.append((0 if n == 0 else 3, first))
+                if long:  # keep the start and the end of a long pour
+                    last = self.cut(b - 2, b + 0.3, phrase(item))
+                    last.item_ids = [item.id]
+                    out.append((4, last))
+        for m in self.tl.mentions:
+            if m.kind == "doneness":
+                cue = next((s.look_for for s in steps.values() if s.look_for and s.start <= m.start <= s.end), None)
+                out.append((1, self.cut(m.start - 0.3, m.end + 0.3, cue or m.quote)))
+        for s in self.tl.steps:
+            done = [e for e in self.tl.events if e.kind == "state_change" and s.start <= e.start <= s.end]
+            if done:
+                out.append((2, self.cut(max(done[-1].start, done[-1].end - 3), done[-1].end, steps[s.id].look_for or "")))
+            elif not any(c.start < s.end and c.end > s.start for _, c in out):  # nothing else shows this step
+                out.append((2, self.cut(s.start, min(s.end, s.start + 4), steps[s.id].instruction)))
+        return out
+
     def edit_list(self, preset: Preset | str = "compact") -> EditList:
         """Which parts to play, as data. `step:s2` gives one step."""
-        live = [i for i in self.tl.items if i.included]
+        left_out = 0
         if preset == "full":
             cuts = [Cut(start=0, end=self.tl.duration)]
         elif preset == "ingredients":
-            cuts = [self.clip(i.id) for i in live]
+            cuts = [self.cut(a, b, phrase(i), 0.5).model_copy(update={"item_ids": [i.id]})
+                    for i in self._live() for a, b in self.moments(i)]
         elif preset == "doneness":
             cuts = [self.cut(m.start, m.end, m.quote, 1.0) for m in self.tl.mentions if m.kind == "doneness"]
             cuts += [self.clip(e.id) for e in self.tl.events if e.kind == "state_change"]
         elif preset == "compact":
-            cuts = [self.clip(i.id) for i in live]
-            cuts += [self.cut(m.start, m.end, m.quote, 1.0) for m in self.tl.mentions if m.kind == "doneness"]
-            for s in self.tl.steps:  # every step stays in, even one with nothing added
-                if not any(c.start < s.end and c.end > s.start for c in cuts):
-                    cuts.append(self.cut(s.start, min(s.end, s.start + 4), self.steps()[s.id].instruction))
+            cuts, limit = [], min(FILM_S, self.tl.duration / 2)
+            for _, piece in sorted(self._pieces(), key=lambda row: (row[0], row[1].start)):
+                if not cuts or _length(_join([*cuts, piece])) <= limit:
+                    cuts.append(piece)
+            shown = {i for c in cuts for i in c.item_ids}
+            left_out = sum(i.id not in shown for i in self._live())
         elif preset.startswith("step:"):
             cuts = [self.clip(preset[5:])]
         else:
             raise KeyError(preset)
-        joined: list[Cut] = []
-        for c in sorted(cuts, key=lambda c: (c.start, c.end)):
-            if c.end <= c.start:
-                continue
-            if joined and c.start <= joined[-1].end:
-                last = joined[-1]
-                last.end = max(last.end, c.end)
-                if c.caption and c.caption not in last.caption:
-                    last.caption = f"{last.caption} · {c.caption}" if last.caption else c.caption
-            else:
-                joined.append(c.model_copy())
-        return EditList(preset=preset, cuts=joined, seconds=round(sum(c.end - c.start for c in joined), 3))
+        cuts = _join(cuts)
+        return EditList(preset=preset, cuts=cuts, seconds=round(_length(cuts), 3), left_out=left_out)
 
     # --- writing it down -------------------------------------------------------------
 
@@ -161,18 +211,14 @@ class TimelineView:
             return show(self.mentions[ref].heard)
         return SLOT.sub(fill, template)
 
-    def _step_text(self, step, extra: list[str]) -> str:
-        refs = [ref for kind, ref in SLOT.findall(step.text) if kind == "item"]
-        keep = [r for r in refs if r in self.items and self.items[r].included]
-        if keep != refs:  # a correction removed something, so the old sentence no longer holds
-            times = [ref for kind, ref in SLOT.findall(step.text) if kind == "time"]
-            return self.text(plain_text(keep + extra, time_ids=times))
-        more = f" {plain_text(extra)}" if extra else ""
-        return self.text(step.text + more)
+    @property
+    def templates(self) -> dict[str, tuple[str, list[str]]]:
+        """Each step's text with its slots, as it reads after corrections, and the additions it uses."""
+        return self._templates()
 
-    def _steps(self) -> dict[str, Step]:
-        """Steps as they read now, with every correction applied."""
-        written = {ref for s in self.tl.steps for kind, ref in SLOT.findall(s.text) if kind == "item"}
+    def _write(self) -> dict[str, tuple[str, list[str]]]:
+        refs = {s.id: [ref for kind, ref in SLOT.findall(s.text) if kind == "item"] for s in self.tl.steps}
+        written = {r for rows in refs.values() for r in rows}
         extra: dict[str, list[str]] = {}
         for i in self._live():
             if i.id not in written and self.tl.steps:
@@ -181,11 +227,20 @@ class TimelineView:
         out = {}
         for s in self.tl.steps:
             more = extra.get(s.id, [])
-            refs = [ref for kind, ref in SLOT.findall(s.text) if kind == "item" and ref in self.items]
-            out[s.id] = Step(id=s.id, instruction=self._step_text(s, more), look_for=s.look_for, start=s.start,
-                             end=s.end, reference_frame=s.reference_frame,
-                             cue_ids=[r for r in refs if self.items[r].included] + more)
+            keep = [r for r in refs[s.id] if r in self.items and self.items[r].included]
+            if keep != refs[s.id]:  # a correction removed something, so the old sentence no longer holds
+                times = [ref for kind, ref in SLOT.findall(s.text) if kind == "time"]
+                text = plain_text(keep + more, time_ids=times)
+            else:
+                text = s.text + (f" {plain_text(more)}" if more else "")
+            out[s.id] = text, keep + more
         return out
+
+    def _steps(self) -> dict[str, Step]:
+        """Steps as they read now, with every correction applied."""
+        return {s.id: Step(id=s.id, instruction=self.text(self.templates[s.id][0]), look_for=s.look_for, start=s.start,
+                           end=s.end, reference_frame=s.reference_frame, cue_ids=self.templates[s.id][1])
+                for s in self.tl.steps}
 
     def _live(self) -> list[Item]:
         return sorted((i for i in self.tl.items if i.included), key=lambda i: (i.start, i.id))
@@ -200,4 +255,4 @@ class TimelineView:
                 for i in self._live()],
             # The current screens only know how to ask for an amount. The rest stay on the timeline.
             questions=[Question(id=q.id, cue_id=q.item_id, prompt=q.prompt, start=q.start, end=q.end)
-                       for q in self.tl.questions if q.kind == "amount"])
+                       for q in self.tl.questions if q.kind in ("amount", "which_amount")])

@@ -4,10 +4,13 @@ import re
 
 from ..contracts import Quantity
 from .contracts import Event, Item, Mention
+from .numbers import show
 
 ACCEPT = 0.25  # weakest score that still counts as the same moment
 MARGIN = 0.15  # a win narrower than this is a guess, so it is marked
 REPEAT_S = 10.0  # pours this close together are one addition
+NEAR_S = 15.0  # an amount said this close to the pour is about that pour
+TWO_AMOUNTS = "She said two different amounts."
 
 ALIASES = {alias: name for name, aliases in {
     "milk": "doodh dudh", "sugar": "cheeni chini shakkar", "ghee": "clarified butter", "carrot": "gajar",
@@ -110,14 +113,23 @@ def _assign(mentions: list[Mention], events: list[Event]) -> dict[str, str]:
     return {mid: eid for eid, rows in held.items() for _, mid in rows}
 
 
-def _heard(mentions: list[Mention]) -> tuple[Quantity, str | None]:
-    amounts = []
-    for m in mentions:
-        if m.heard and m.heard not in amounts:
-            amounts.append(m.heard)
-    if len(amounts) == 1:
-        return amounts[0], None
-    return Quantity(source="unknown"), "She said two different amounts." if amounts else None
+def also_said(q: Quantity) -> str:
+    return f"She also said {show(q)} at another point."
+
+
+def _heard(mentions: list[Mention], event: Event) -> tuple[Quantity, str | None, list[Quantity]]:
+    """What she said while pouring beats a recap. Two amounts at the pour are never picked between."""
+    def distinct(ms):
+        return list({m.heard.model_dump_json(): m.heard for m in ms if m.heard}.values())
+
+    everywhere = distinct(mentions)
+    amounts = distinct([m for m in mentions if abs(gap(m, event)) <= NEAR_S]) or everywhere
+    if not amounts:
+        return Quantity(source="unknown"), None, []
+    if len(amounts) > 1:
+        return Quantity(source="unknown"), TWO_AMOUNTS, amounts
+    others = [q for q in everywhere if q != amounts[0]]
+    return amounts[0], also_said(others[0]) if others else None, []
 
 
 def _polarity(mentions: list[Mention]) -> str:
@@ -135,7 +147,7 @@ def reconcile(mentions: list[Mention], events: list[Event]) -> list[Item]:
 
     for e in adds:
         ms = by_event[e.id]
-        quantity, conflict = _heard(ms)
+        quantity, conflict, options = _heard(ms, e)
         rivals = []
         for m in ms:
             own = score(m, e)
@@ -147,6 +159,7 @@ def reconcile(mentions: list[Mention], events: list[Event]) -> list[Item]:
         items.append(Item(id="", group="matched" if ms else "silent", name=name, start=e.start, end=e.end,
                           mention_ids=[m.id for m in ms], event_ids=[e.id], confidence=e.confidence,
                           polarity=_polarity(ms) if ms else "added", quantity=quantity, conflict=conflict,
+                          heard_options=options,
                           ambiguous_with=sorted(set(rivals))))
 
     items = merge_repeats(items)
@@ -158,6 +171,15 @@ def reconcile(mentions: list[Mention], events: list[Event]) -> list[Item]:
         home = min((i for i in items if i.name == name and i.name), key=lambda i: abs(i.start - m.start), default=None)
         if home and (m.heard is None or home.quantity == m.heard):  # repeats something already placed
             home.mention_ids.append(m.id)
+            continue
+        same = [i for i in items if i.name == name]
+        recap = m.tense in ("earlier", "afterthought") or all(m.end < i.start for i in same)
+        if home and recap:  # a list at the start or a summary at the end is not another pour
+            home.mention_ids.append(m.id)
+            if home.quantity.source == "unknown" and not home.heard_options and len(same) == 1:
+                home.quantity = m.heard
+            else:
+                home.conflict = home.conflict or also_said(m.heard)
             continue
         items.append(Item(id="", group="unseen", name=name, start=m.start, end=m.end, mention_ids=[m.id],
                           polarity=m.polarity, quantity=m.heard or Quantity(source="unknown")))
@@ -188,6 +210,7 @@ def merge_repeats(items: list[Item]) -> list[Item]:
                 last and item.name and last.group == "silent" and item.start - last.end <= REPEAT_S):
             if last.group == "silent" and item.group == "matched":
                 last.group, last.quantity, last.conflict = "matched", item.quantity, item.conflict
+                last.heard_options = item.heard_options
                 last.polarity, last.ambiguous_with = item.polarity, item.ambiguous_with
                 # The moment that fits her words decides where and how it is measured, not an earlier glimpse.
                 last.start, last.event_ids, item.event_ids = item.start, item.event_ids, last.event_ids

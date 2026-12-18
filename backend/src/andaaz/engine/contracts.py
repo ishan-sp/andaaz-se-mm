@@ -13,8 +13,8 @@ MentionKind = Literal["ingredient", "doneness", "duration"]
 EventKind = Literal["add", "stir", "heat", "transfer", "state_change"]
 Group = Literal["matched", "silent", "unseen"]
 Mode = Literal["full", "visual_only", "speech_only"]
-QuestionKind = Literal["amount", "was_it_added", "which_one", "what_was_this"]
-Op = Literal["set_amount", "confirm", "reject", "rename", "retime", "choose_event", "merge", "add"]
+QuestionKind = Literal["amount", "which_amount", "same_or_more", "was_it_added", "which_one", "what_was_this"]
+Op = Literal["set_amount", "confirm", "reject", "rename", "retime", "choose_event", "merge", "separate", "add"]
 
 
 class Rejected(Exception):
@@ -145,6 +145,9 @@ class Item(BaseModel):
     scale_reference: str | None = None
     ambiguous_with: list[str] = []  # other events the words could mean
     conflict: str | None = None
+    heard_options: list[Quantity] = []  # she gave different amounts for this one pour
+    separate: bool = False  # a person said this is extra, not part of an earlier amount
+    placed: bool = False  # a person chose the time, so the events no longer say when
     typical: Typical | None = None
     suggestion: Quantity | None = None
     certain: bool = False  # a person settled that this was added
@@ -176,6 +179,8 @@ class AskDadi(BaseModel):
     start: float
     end: float
     options: list[str] = []
+    amounts: list[Quantity] = []
+    other_id: str | None = None
     suggestion: Quantity | None = None
 
 
@@ -238,6 +243,7 @@ class Cut(BaseModel):
     start: float
     end: float
     caption: str = ""
+    item_ids: list[str] = []
 
 
 class EditList(BaseModel):
@@ -245,6 +251,7 @@ class EditList(BaseModel):
     cuts: list[Cut]
     crossfade_ms: int = 80
     seconds: float
+    left_out: int = 0  # additions that did not fit
 
 
 class Evidence(BaseModel):

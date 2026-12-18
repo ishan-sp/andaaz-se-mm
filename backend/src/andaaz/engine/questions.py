@@ -1,4 +1,5 @@
 """Decides what is worth asking. Ranked by how much the answer changes the recipe."""
+from .numbers import show
 from .contracts import AskDadi, Event, Item
 
 MAX_QUESTIONS = 7
@@ -29,7 +30,18 @@ def build(items: list[Item], events: list[Event]) -> list[AskDadi]:
         if item.ambiguous_with and not item.certain:
             options = [e for e in [*item.event_ids, *item.ambiguous_with] if e in when]
             ask(item, "which_one", 1.5, f"Which moment is the {item.name}?", options=options)
-        if item.included and item.quantity.source == "unknown":
+        if not item.included or item.quantity.source != "unknown":
+            continue
+        said = next((i for i in items if i.included and i.name == item.name and i.start < item.start
+                     and i.quantity.source == "heard"), None)
+        if item.heard_options:
+            ask(item, "which_amount", 2.2, f"She said more than one amount of {item.name}. Which is right?",
+                amounts=item.heard_options)
+        elif item.group == "silent" and said and not item.separate:
+            ask(item, "same_or_more", 2.1,
+                f"More {item.name} goes in here. Is it part of the {show(said.quantity)} she said, or extra?",
+                options=["part", "extra"], other_id=said.id)
+        else:
             ask(item, "amount", 2.0, f"How much {item.name} did she add here?", suggestion=item.suggestion)
     ranked.sort(key=lambda row: (row[0], row[1], row[2].id))
     return [q for _, _, q in ranked[:MAX_QUESTIONS]]

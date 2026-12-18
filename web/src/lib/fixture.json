@@ -1,41 +1,1110 @@
 {
-  "title": "Gajar ka halwa (sample data)",
-  "ingredients": [
-    { "name": "grated carrot", "cue_id": "c1", "quantity": { "source": "heard", "low": 1, "high": 1, "unit": "kg" } },
-    { "name": "ghee", "cue_id": "c2", "quantity": { "source": "seen", "low": 2, "high": 3, "unit": "tbsp" } },
-    { "name": "sugar", "cue_id": "c3", "quantity": { "source": "confirmed", "low": 1, "high": 1, "unit": "katori" } },
-    { "name": "cardamom", "cue_id": "c4", "quantity": { "source": "unknown" } }
-  ],
-  "steps": [
+ "title": "Gajar ka halwa (sample data)",
+ "version": 0,
+ "duration": 120.0,
+ "mode": "full",
+ "read_only": "This is a sample. Upload a recording to answer questions and make changes.",
+ "trust": {
+  "heard": 3,
+  "seen": 1,
+  "confirmed": 0,
+  "unknown": 5,
+  "open": 7
+ },
+ "ingredients": [
+  {
+   "key": "ghee",
+   "name": "ghee",
+   "optional": false,
+   "total": {
+    "amounts": [
+     {
+      "low": 3.0,
+      "high": 3.0,
+      "unit": "tbsp"
+     }
+    ],
+    "unknown": 0
+   },
+   "additions": [
+    "i1",
+    "i8"
+   ]
+  },
+  {
+   "key": "carrot",
+   "name": "carrot",
+   "optional": false,
+   "total": {
+    "amounts": [
+     {
+      "low": 3.0,
+      "high": 4.0,
+      "unit": "cup"
+     }
+    ],
+    "unknown": 0
+   },
+   "additions": [
+    "i2"
+   ]
+  },
+  {
+   "key": "milk",
+   "name": "milk",
+   "optional": false,
+   "total": {
+    "amounts": [
+     {
+      "low": 1.0,
+      "high": 1.0,
+      "unit": "litre"
+     }
+    ],
+    "unknown": 1
+   },
+   "additions": [
+    "i3",
+    "i4"
+   ]
+  },
+  {
+   "key": "sugar",
+   "name": "sugar",
+   "optional": false,
+   "total": {
+    "amounts": [],
+    "unknown": 1
+   },
+   "additions": [
+    "i5"
+   ]
+  },
+  {
+   "key": "cardamom",
+   "name": "cardamom",
+   "optional": false,
+   "total": {
+    "amounts": [],
+    "unknown": 1
+   },
+   "additions": [
+    "i7"
+   ]
+  },
+  {
+   "key": "cashew-optional",
+   "name": "cashew",
+   "optional": true,
+   "total": {
+    "amounts": [],
+    "unknown": 1
+   },
+   "additions": [
+    "i9"
+   ]
+  },
+  {
+   "key": "saffron",
+   "name": "saffron",
+   "optional": false,
+   "total": {
+    "amounts": [],
+    "unknown": 1
+   },
+   "additions": [
+    "i12"
+   ]
+  }
+ ],
+ "additions": [
+  {
+   "id": "i1",
+   "name": "ghee",
+   "start": 9.0,
+   "end": 11.0,
+   "moments": [
     {
-      "id": "s1",
-      "instruction": "Cook the grated carrot in ghee on a medium flame, stirring often.",
-      "look_for": "The carrot turns darker and soft, and smells sweet.",
-      "start": 12.0,
-      "end": 31.5,
-      "reference_frame": 30.0,
-      "cue_ids": ["c1", "c2"]
-    },
-    {
-      "id": "s2",
-      "instruction": "Pour in the milk and simmer until it is almost gone.",
-      "look_for": "No pool of milk when you push the carrot to one side.",
-      "start": 44.0,
-      "end": 62.0,
-      "reference_frame": 61.5,
-      "cue_ids": []
-    },
-    {
-      "id": "s3",
-      "instruction": "Add the sugar and cardamom, then cook until the halwa leaves the sides of the pan.",
-      "look_for": "It moves together and shines.",
-      "start": 70.0,
-      "end": 94.0,
-      "reference_frame": 93.0,
-      "cue_ids": ["c3", "c4"]
+     "id": "i1-0",
+     "start": 9.0,
+     "end": 11.0
     }
-  ],
-  "questions": [
-    { "id": "q1", "cue_id": "c4", "prompt": "How much cardamom did she add here?", "start": 72.0, "end": 78.0 }
-  ]
+   ],
+   "amount": {
+    "low": 2.0,
+    "high": 2.0,
+    "unit": "tbsp"
+   },
+   "source": "heard",
+   "status": "sure",
+   "optional": false,
+   "step_id": "s1",
+   "why": "She said it and the video shows it. The amount is in her words.",
+   "note": null,
+   "quotes": [
+    "do chammach ghee"
+   ],
+   "frames": [
+    9.0,
+    11.0
+   ],
+   "measured_against": null,
+   "typical": null,
+   "millilitres": null,
+   "search": "ghee clarified butter do chammach"
+  },
+  {
+   "id": "i2",
+   "name": "carrot",
+   "start": 21.0,
+   "end": 29.0,
+   "moments": [
+    {
+     "id": "i2-0",
+     "start": 21.0,
+     "end": 29.0
+    }
+   ],
+   "amount": {
+    "low": 3.0,
+    "high": 4.0,
+    "unit": "cup"
+   },
+   "source": "seen",
+   "status": "sure",
+   "optional": false,
+   "step_id": "s2",
+   "why": "She said it and the video shows it. The amount is estimated from the video, judged against the steel bowl.",
+   "note": null,
+   "quotes": [
+    "gajar daal do"
+   ],
+   "frames": [
+    21.0,
+    25.0,
+    29.0
+   ],
+   "measured_against": "steel bowl",
+   "typical": null,
+   "millilitres": null,
+   "search": "carrot gajar daal do"
+  },
+  {
+   "id": "i3",
+   "name": "milk",
+   "start": 45.0,
+   "end": 48.0,
+   "moments": [
+    {
+     "id": "i3-0",
+     "start": 45.0,
+     "end": 48.0
+    }
+   ],
+   "amount": {
+    "low": 1.0,
+    "high": 1.0,
+    "unit": "litre"
+   },
+   "source": "heard",
+   "status": "sure",
+   "optional": false,
+   "step_id": "s3",
+   "why": "She said it and the video shows it. The amount is in her words.",
+   "note": null,
+   "quotes": [
+    "ek litre doodh"
+   ],
+   "frames": [
+    45.0,
+    48.0
+   ],
+   "measured_against": null,
+   "typical": null,
+   "millilitres": null,
+   "search": "milk doodh dudh ek litre"
+  },
+  {
+   "id": "i4",
+   "name": "milk",
+   "start": 60.0,
+   "end": 62.0,
+   "moments": [
+    {
+     "id": "i4-0",
+     "start": 60.0,
+     "end": 62.0
+    }
+   ],
+   "amount": null,
+   "source": "unknown",
+   "status": "ask",
+   "optional": false,
+   "step_id": "s3",
+   "why": "The video shows it. She did not mention it. The amount is not known yet.",
+   "note": null,
+   "quotes": [],
+   "frames": [
+    60.0,
+    62.0
+   ],
+   "measured_against": null,
+   "typical": null,
+   "millilitres": null,
+   "search": "milk doodh dudh"
+  },
+  {
+   "id": "i5",
+   "name": "sugar",
+   "start": 68.0,
+   "end": 70.0,
+   "moments": [
+    {
+     "id": "i5-0",
+     "start": 68.0,
+     "end": 70.0
+    }
+   ],
+   "amount": null,
+   "source": "unknown",
+   "status": "ask",
+   "optional": false,
+   "step_id": "s4",
+   "why": "She said it and the video shows it. The amount is not known yet. She said two different amounts.",
+   "note": "She said two different amounts.",
+   "quotes": [
+    "aadha cup cheeni",
+    "nahi paun cup cheeni"
+   ],
+   "frames": [
+    68.0,
+    70.0
+   ],
+   "measured_against": null,
+   "typical": null,
+   "millilitres": null,
+   "search": "sugar cheeni chini shakkar aadha cup nahi paun"
+  },
+  {
+   "id": "i7",
+   "name": "cardamom",
+   "start": 81.0,
+   "end": 82.0,
+   "moments": [
+    {
+     "id": "i7-0",
+     "start": 81.0,
+     "end": 82.0
+    }
+   ],
+   "amount": null,
+   "source": "unknown",
+   "status": "ask",
+   "optional": false,
+   "step_id": "s4",
+   "why": "She said it and the video shows it. The amount is not known yet.",
+   "note": null,
+   "quotes": [
+    "thoda sa elaichi"
+   ],
+   "frames": [
+    81.0,
+    82.0
+   ],
+   "measured_against": null,
+   "typical": {
+    "low": 0.25,
+    "high": 0.5,
+    "unit": "tsp"
+   },
+   "millilitres": null,
+   "search": "cardamom elaichi thoda sa"
+  },
+  {
+   "id": "i8",
+   "name": "ghee",
+   "start": 89.0,
+   "end": 90.0,
+   "moments": [
+    {
+     "id": "i8-0",
+     "start": 89.0,
+     "end": 90.0
+    }
+   ],
+   "amount": {
+    "low": 1.0,
+    "high": 1.0,
+    "unit": "tbsp"
+   },
+   "source": "heard",
+   "status": "sure",
+   "optional": false,
+   "step_id": "s5",
+   "why": "She said it and the video shows it. The amount is in her words.",
+   "note": null,
+   "quotes": [
+    "ek chammach ghee aur"
+   ],
+   "frames": [
+    89.0,
+    90.0
+   ],
+   "measured_against": null,
+   "typical": null,
+   "millilitres": null,
+   "search": "ghee clarified butter ek chammach aur"
+  },
+  {
+   "id": "i9",
+   "name": "cashew",
+   "start": 97.0,
+   "end": 98.0,
+   "moments": [
+    {
+     "id": "i9-0",
+     "start": 97.0,
+     "end": 98.0
+    }
+   ],
+   "amount": null,
+   "source": "unknown",
+   "status": "ask",
+   "optional": true,
+   "step_id": "s5",
+   "why": "She said it and the video shows it. The amount is not known yet.",
+   "note": null,
+   "quotes": [
+    "kaju chaho to daalo"
+   ],
+   "frames": [
+    97.0,
+    98.0
+   ],
+   "measured_against": null,
+   "typical": null,
+   "millilitres": null,
+   "search": "cashew kaju chaho to daalo"
+  },
+  {
+   "id": "i12",
+   "name": "saffron",
+   "start": 110.0,
+   "end": 112.2,
+   "moments": [
+    {
+     "id": "i12-0",
+     "start": 110.0,
+     "end": 112.2
+    }
+   ],
+   "amount": null,
+   "source": "unknown",
+   "status": "ask",
+   "optional": false,
+   "step_id": "s5",
+   "why": "She said it. It was not visible in the video. The amount is not known yet.",
+   "note": null,
+   "quotes": [
+    "thoda kesar bhi daal do"
+   ],
+   "frames": [],
+   "measured_against": null,
+   "typical": null,
+   "millilitres": null,
+   "search": "saffron kesar thoda bhi daal do"
+  },
+  {
+   "id": "i6",
+   "name": null,
+   "start": 74.0,
+   "end": 75.0,
+   "moments": [
+    {
+     "id": "i6-0",
+     "start": 74.0,
+     "end": 75.0
+    }
+   ],
+   "amount": null,
+   "source": "unknown",
+   "status": "ask",
+   "optional": false,
+   "step_id": null,
+   "why": "The video shows it. She did not mention it. The amount is not known yet.",
+   "note": null,
+   "quotes": [],
+   "frames": [
+    74.0,
+    75.0
+   ],
+   "measured_against": null,
+   "typical": null,
+   "millilitres": null,
+   "search": ""
+  },
+  {
+   "id": "i10",
+   "name": "raisin",
+   "start": 100.0,
+   "end": 101.0,
+   "moments": [
+    {
+     "id": "i10-0",
+     "start": 100.0,
+     "end": 101.0
+    }
+   ],
+   "amount": null,
+   "source": "unknown",
+   "status": "ask",
+   "optional": false,
+   "step_id": null,
+   "why": "The video shows it. She did not mention it. The amount is not known yet.",
+   "note": null,
+   "quotes": [],
+   "frames": [
+    100.0,
+    101.0
+   ],
+   "measured_against": null,
+   "typical": null,
+   "millilitres": null,
+   "search": "raisin kishmish"
+  }
+ ],
+ "left_out": [
+  {
+   "id": "i11",
+   "name": "salt",
+   "why": "She said not to add it."
+  }
+ ],
+ "steps": [
+  {
+   "id": "s1",
+   "pieces": [
+    {
+     "text": "Melt ",
+     "addition": null
+    },
+    {
+     "text": "2 tbsp ghee",
+     "addition": "i1"
+    },
+    {
+     "text": " in a heavy pan.",
+     "addition": null
+    }
+   ],
+   "text": "Melt 2 tbsp ghee in a heavy pan.",
+   "look_for": null,
+   "start": 2.0,
+   "end": 11.0,
+   "frame": 11.0,
+   "additions": [
+    "i1"
+   ],
+   "timers": []
+  },
+  {
+   "id": "s2",
+   "pieces": [
+    {
+     "text": "Add ",
+     "addition": null
+    },
+    {
+     "text": "3–4 cup carrot",
+     "addition": "i2"
+    },
+    {
+     "text": " and stir for ",
+     "addition": null
+    },
+    {
+     "text": "5 min",
+     "addition": null
+    },
+    {
+     "text": ".",
+     "addition": null
+    }
+   ],
+   "text": "Add 3–4 cup carrot and stir for 5 min.",
+   "look_for": "The colour turns deep.",
+   "start": 20.0,
+   "end": 41.0,
+   "frame": 41.0,
+   "additions": [
+    "i2"
+   ],
+   "timers": [
+    {
+     "seconds": 300,
+     "label": "5 min"
+    }
+   ]
+  },
+  {
+   "id": "s3",
+   "pieces": [
+    {
+     "text": "Pour in ",
+     "addition": null
+    },
+    {
+     "text": "1 litre milk",
+     "addition": "i3"
+    },
+    {
+     "text": ", then ",
+     "addition": null
+    },
+    {
+     "text": "milk",
+     "addition": "i4"
+    },
+    {
+     "text": ", and let it thicken.",
+     "addition": null
+    }
+   ],
+   "text": "Pour in 1 litre milk, then milk, and let it thicken.",
+   "look_for": null,
+   "start": 44.0,
+   "end": 62.0,
+   "frame": 62.0,
+   "additions": [
+    "i3",
+    "i4"
+   ],
+   "timers": []
+  },
+  {
+   "id": "s4",
+   "pieces": [
+    {
+     "text": "Stir in ",
+     "addition": null
+    },
+    {
+     "text": "sugar",
+     "addition": "i5"
+    },
+    {
+     "text": " and ",
+     "addition": null
+    },
+    {
+     "text": "cardamom",
+     "addition": "i7"
+    },
+    {
+     "text": ".",
+     "addition": null
+    }
+   ],
+   "text": "Stir in sugar and cardamom.",
+   "look_for": null,
+   "start": 66.0,
+   "end": 82.0,
+   "frame": 82.0,
+   "additions": [
+    "i5",
+    "i7"
+   ],
+   "timers": []
+  },
+  {
+   "id": "s5",
+   "pieces": [
+    {
+     "text": "Finish with ",
+     "addition": null
+    },
+    {
+     "text": "1 tbsp ghee",
+     "addition": "i8"
+    },
+    {
+     "text": ", ",
+     "addition": null
+    },
+    {
+     "text": "cashew (optional)",
+     "addition": "i9"
+    },
+    {
+     "text": " and ",
+     "addition": null
+    },
+    {
+     "text": "saffron",
+     "addition": "i12"
+    },
+    {
+     "text": ".",
+     "addition": null
+    }
+   ],
+   "text": "Finish with 1 tbsp ghee, cashew (optional) and saffron.",
+   "look_for": null,
+   "start": 88.0,
+   "end": 112.2,
+   "frame": 112.2,
+   "additions": [
+    "i8",
+    "i9",
+    "i12"
+   ],
+   "timers": []
+  }
+ ],
+ "chapters": [
+  {
+   "kind": "add",
+   "start": 9.0,
+   "end": 11.0,
+   "label": "ghee",
+   "addition": "i1"
+  },
+  {
+   "kind": "add",
+   "start": 21.0,
+   "end": 29.0,
+   "label": "carrot",
+   "addition": "i2"
+  },
+  {
+   "kind": "action",
+   "start": 30.0,
+   "end": 40.0,
+   "label": "Stir",
+   "addition": null
+  },
+  {
+   "kind": "done",
+   "start": 34.0,
+   "end": 37.1,
+   "label": "Her sign that it is ready",
+   "addition": null
+  },
+  {
+   "kind": "done",
+   "start": 36.0,
+   "end": 41.0,
+   "label": "It changes",
+   "addition": null
+  },
+  {
+   "kind": "add",
+   "start": 45.0,
+   "end": 48.0,
+   "label": "milk",
+   "addition": "i3"
+  },
+  {
+   "kind": "gap",
+   "start": 51.0,
+   "end": 58.0,
+   "label": "Too dark to see.",
+   "addition": null
+  },
+  {
+   "kind": "add",
+   "start": 60.0,
+   "end": 62.0,
+   "label": "milk",
+   "addition": "i4"
+  },
+  {
+   "kind": "add",
+   "start": 68.0,
+   "end": 70.0,
+   "label": "sugar",
+   "addition": "i5"
+  },
+  {
+   "kind": "add",
+   "start": 74.0,
+   "end": 75.0,
+   "label": "Unknown ingredient",
+   "addition": "i6"
+  },
+  {
+   "kind": "add",
+   "start": 81.0,
+   "end": 82.0,
+   "label": "cardamom",
+   "addition": "i7"
+  },
+  {
+   "kind": "add",
+   "start": 89.0,
+   "end": 90.0,
+   "label": "ghee",
+   "addition": "i8"
+  },
+  {
+   "kind": "add",
+   "start": 97.0,
+   "end": 98.0,
+   "label": "cashew",
+   "addition": "i9"
+  },
+  {
+   "kind": "add",
+   "start": 100.0,
+   "end": 101.0,
+   "label": "raisin",
+   "addition": "i10"
+  },
+  {
+   "kind": "add",
+   "start": 110.0,
+   "end": 112.2,
+   "label": "saffron",
+   "addition": "i12"
+  }
+ ],
+ "questions": [
+  {
+   "id": "q-i6-what_was_this",
+   "kind": "what_was_this",
+   "addition": "i6",
+   "prompt": "What did she add here?",
+   "effect": "Names it in the recipe. Unnamed, it is left out.",
+   "start": 74.0,
+   "end": 75.0,
+   "options": [],
+   "amounts": [],
+   "suggestion": null,
+   "suggestion_label": null
+  },
+  {
+   "id": "q-i10-was_it_added",
+   "kind": "was_it_added",
+   "addition": "i10",
+   "prompt": "Did she add raisin here?",
+   "effect": "Yes keeps it in the recipe. No takes it out.",
+   "start": 100.0,
+   "end": 101.0,
+   "options": [
+    {
+     "value": "Yes",
+     "label": "Yes",
+     "start": null,
+     "end": null
+    },
+    {
+     "value": "No",
+     "label": "No",
+     "start": null,
+     "end": null
+    }
+   ],
+   "amounts": [],
+   "suggestion": null,
+   "suggestion_label": null
+  },
+  {
+   "id": "q-i5-which_amount",
+   "kind": "which_amount",
+   "addition": "i5",
+   "prompt": "She said more than one amount of sugar. Which is right?",
+   "effect": "Fills the amount in step 4, the shopping list and the film.",
+   "start": 68.0,
+   "end": 70.0,
+   "options": [],
+   "amounts": [
+    {
+     "low": 0.5,
+     "high": 0.5,
+     "unit": "cup"
+    },
+    {
+     "low": 0.75,
+     "high": 0.75,
+     "unit": "cup"
+    }
+   ],
+   "suggestion": null,
+   "suggestion_label": null
+  },
+  {
+   "id": "q-i4-same_or_more",
+   "kind": "same_or_more",
+   "addition": "i4",
+   "prompt": "More milk goes in here. Is it part of the 1 litre she said, or extra?",
+   "effect": "Fills the amount in step 3, the shopping list and the film.",
+   "start": 60.0,
+   "end": 62.0,
+   "options": [
+    {
+     "value": "part",
+     "label": "Part of it",
+     "start": null,
+     "end": null
+    },
+    {
+     "value": "extra",
+     "label": "Extra",
+     "start": null,
+     "end": null
+    }
+   ],
+   "amounts": [],
+   "suggestion": null,
+   "suggestion_label": null
+  },
+  {
+   "id": "q-i7-amount",
+   "kind": "amount",
+   "addition": "i7",
+   "prompt": "How much cardamom did she add here?",
+   "effect": "Fills the amount in step 4, the shopping list and the film.",
+   "start": 81.0,
+   "end": 82.0,
+   "options": [],
+   "amounts": [],
+   "suggestion": null,
+   "suggestion_label": null
+  },
+  {
+   "id": "q-i9-amount",
+   "kind": "amount",
+   "addition": "i9",
+   "prompt": "How much cashew did she add here?",
+   "effect": "Fills the amount in step 5, the shopping list and the film.",
+   "start": 97.0,
+   "end": 98.0,
+   "options": [],
+   "amounts": [],
+   "suggestion": null,
+   "suggestion_label": null
+  },
+  {
+   "id": "q-i12-amount",
+   "kind": "amount",
+   "addition": "i12",
+   "prompt": "How much saffron did she add here?",
+   "effect": "Fills the amount in step 5, the shopping list and the film.",
+   "start": 110.0,
+   "end": 112.2,
+   "options": [],
+   "amounts": [],
+   "suggestion": null,
+   "suggestion_label": null
+  }
+ ],
+ "films": {
+  "short": {
+   "cuts": [
+    {
+     "start": 8.45,
+     "end": 11.5,
+     "caption": "2 tbsp ghee"
+    },
+    {
+     "start": 20.45,
+     "end": 24.5,
+     "caption": "3–4 cup carrot"
+    },
+    {
+     "start": 27.0,
+     "end": 29.3,
+     "caption": "3–4 cup carrot"
+    },
+    {
+     "start": 33.7,
+     "end": 37.4,
+     "caption": "The colour turns deep."
+    },
+    {
+     "start": 38.0,
+     "end": 41.0,
+     "caption": "The colour turns deep."
+    },
+    {
+     "start": 44.45,
+     "end": 48.5,
+     "caption": "1 litre milk"
+    },
+    {
+     "start": 59.5,
+     "end": 62.5,
+     "caption": "milk"
+    },
+    {
+     "start": 67.5,
+     "end": 70.75,
+     "caption": "sugar"
+    },
+    {
+     "start": 80.45,
+     "end": 82.5,
+     "caption": "cardamom"
+    },
+    {
+     "start": 88.45,
+     "end": 90.5,
+     "caption": "1 tbsp ghee"
+    },
+    {
+     "start": 96.45,
+     "end": 98.5,
+     "caption": "cashew (optional)"
+    },
+    {
+     "start": 109.5,
+     "end": 112.7,
+     "caption": "saffron"
+    }
+   ],
+   "seconds": 35.75,
+   "left_out": 0
+  },
+  "additions": {
+   "cuts": [
+    {
+     "start": 8.45,
+     "end": 11.5,
+     "caption": "2 tbsp ghee"
+    },
+    {
+     "start": 20.45,
+     "end": 29.5,
+     "caption": "3–4 cup carrot"
+    },
+    {
+     "start": 44.45,
+     "end": 48.5,
+     "caption": "1 litre milk"
+    },
+    {
+     "start": 59.5,
+     "end": 62.5,
+     "caption": "milk"
+    },
+    {
+     "start": 67.5,
+     "end": 70.75,
+     "caption": "sugar"
+    },
+    {
+     "start": 80.45,
+     "end": 82.5,
+     "caption": "cardamom"
+    },
+    {
+     "start": 88.45,
+     "end": 90.5,
+     "caption": "1 tbsp ghee"
+    },
+    {
+     "start": 96.45,
+     "end": 98.5,
+     "caption": "cashew (optional)"
+    },
+    {
+     "start": 109.5,
+     "end": 112.7,
+     "caption": "saffron"
+    }
+   ],
+   "seconds": 31.75,
+   "left_out": 0
+  },
+  "doneness": {
+   "cuts": [
+    {
+     "start": 33.0,
+     "end": 42.0,
+     "caption": "jab tak rang gehra na ho jaye"
+    }
+   ],
+   "seconds": 9.0,
+   "left_out": 0
+  }
+ },
+ "lines": [
+  {
+   "start": 2.0,
+   "end": 4.2,
+   "text": "aaj gajar ka halwa banayenge"
+  },
+  {
+   "start": 8.0,
+   "end": 9.3,
+   "text": "do chammach ghee"
+  },
+  {
+   "start": 20.0,
+   "end": 21.299999999999997,
+   "text": "gajar daal do"
+  },
+  {
+   "start": 30.0,
+   "end": 31.299999999999997,
+   "text": "paanch minute bhuno"
+  },
+  {
+   "start": 34.0,
+   "end": 37.1,
+   "text": "jab tak rang gehra na ho jaye"
+  },
+  {
+   "start": 44.0,
+   "end": 45.3,
+   "text": "ek litre doodh"
+  },
+  {
+   "start": 66.0,
+   "end": 67.30000000000001,
+   "text": "aadha cup cheeni"
+  },
+  {
+   "start": 69.0,
+   "end": 70.75,
+   "text": "nahi paun cup cheeni"
+  },
+  {
+   "start": 80.0,
+   "end": 81.30000000000001,
+   "text": "thoda sa elaichi"
+  },
+  {
+   "start": 88.0,
+   "end": 89.75,
+   "text": "ek chammach ghee aur"
+  },
+  {
+   "start": 96.0,
+   "end": 97.75,
+   "text": "kaju chaho to daalo"
+  },
+  {
+   "start": 104.0,
+   "end": 105.30000000000001,
+   "text": "namak mat daalna"
+  },
+  {
+   "start": 110.0,
+   "end": 112.2,
+   "text": "thoda kesar bhi daal do"
+  }
+ ],
+ "notes": [],
+ "history": {
+  "applied": 0,
+  "can_undo": false,
+  "can_redo": false,
+  "entries": []
+ },
+ "media": {
+  "video": null,
+  "frames": {},
+  "expires_in": 0
+ }
 }
