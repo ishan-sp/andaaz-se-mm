@@ -15,8 +15,8 @@ from ..transcript import frame_name, parse_words
 from . import audit, making, questions, signals
 from .annotate import annotate
 from .compose import compose, typical
-from .contracts import Coverage, Event, Gap, Item, Laid, Mention, Moment, Rejected, Timeline
-from .guide import kitchen_help, spread
+from .contracts import Coverage, Event, Gap, Item, Laid, Mention, Rejected, Timeline
+from .guide import in_her_language, kitchen_help, language_of, spread
 from .index import FrameIndex
 from .investigate import investigate
 from .llm import EMBED_MODEL, Models
@@ -26,7 +26,7 @@ from .reconcile import reconcile
 from .view import TimelineView
 
 log = logging.getLogger(__name__)
-ENGINE = "2.2"  # change this when a stage would answer differently, so old results are not reused
+ENGINE = "2.3"  # change this when a stage would answer differently, so old results are not reused
 # Dollars per stage. Together they are the most one run can cost.
 CAPS = {"speech": 0.25, "vision": 0.85, "resolve": 0.40, "measure": 0.60, "compose": 0.40}
 
@@ -190,6 +190,8 @@ def write(ctx: Run, models) -> dict:
                           seconds={k: p["seconds"] for k, p in parts.items()})))
     tl.help = kitchen_help(tl.title, [(s.id, s.instruction) for s in TimelineView(tl).steps().values()], tl.items,
                            laid, " ".join(w.text for w in words[-60:]), models) if tl.steps else None
+    tl.her_language = language_of(words, ctx.event["languages"])
+    tl.asked = in_her_language(tl.questions, tl.her_language, models)
     tl.coverage.cost_usd["compose"] = round(models.budget.spent, 5)
     tl.coverage.seconds["compose"] = round(time.monotonic() - began, 2)
     ctx.files.write("timeline.json", tl.model_dump_json().encode())
@@ -205,6 +207,8 @@ def keep_making(ctx: Run, tl: Timeline, parts: dict[str, dict]) -> None:
         sig = json.loads(ctx.files.read("signals.json") or b"{}")
         made = making.build(tl, sig, parts, FrameIndex.load(data) if data else None, ctx.measures)
         picture, made["frames"] = making.storyboard(ctx.files.frame, making.frame_times(made, ctx.last_frame))
+        if data:
+            ctx.files.write("index.npz", data)  # where the ask box can find it
         ctx.files.write("making.jpg", picture)
         ctx.files.write("making.json", json.dumps(made, ensure_ascii=False).encode())
     except Exception as exc:
@@ -230,8 +234,3 @@ def run_all(ctx: Run) -> Timeline:
             log.warning("%s stage failed", name)
     return load_timeline(ctx.files)
 
-
-def search(view: TimelineView, index: FrameIndex, query: str, models, k: int = 6) -> list[Moment]:
-    """Find moments by description, such as "golden carrots". One embedding call."""
-    return [view.at(t).model_copy(update={"score": round(s, 4)})
-            for t, s in index.search(models.embed(text=query), k)]

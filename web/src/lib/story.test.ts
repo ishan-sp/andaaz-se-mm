@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fixture from "./fixture.json";
-import { captionsAt, filmStep, inThePan, matches, nextPour, preview, previousPour, readAmount, shoppingList, showAmount, showTotal, stepAt } from "./story";
+import { captionsAt, filmStep, inThePan, matches, messageToHer, nextPour, preview, previousPour, readAmount, shoppingList, showAmount, showTotal, stepAt } from "./story";
 import type { Story } from "./story";
 
 const story = fixture as Story;
@@ -62,4 +62,13 @@ it("previews a new amount and nothing else", () => {
   const next = preview(story, { action: "answer", answer: { questionId: id.id, low: 1, unit: "pinch" } });
   expect(next.additions.find((a) => a.id === id.addition)).toMatchObject({ amount: { low: 1, high: 1 }, source: "confirmed" });
   expect(preview(story, { action: "undo" })).toBe(story);
+});
+
+it("writes her one message, in her language where we have it", () => {
+  const lines = messageToHer(story).split("\n");
+  expect(lines).toHaveLength(story.questions.filter((q) => q.kind !== "what_was_this").length); // that one needs the video
+  expect(lines[0]).toMatch(/^1\. .*[\u0900-\u097F]/);
+  const one = { ...story, questions: [{ ...story.questions.at(-1)!, hers: null }] };
+  expect(messageToHer(one)).toBe(one.questions[0].prompt);
+  expect(messageToHer({ ...story, questions: [] })).toBe("");
 });

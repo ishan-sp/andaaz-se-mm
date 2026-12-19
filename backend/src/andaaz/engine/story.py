@@ -10,6 +10,7 @@ from ..contracts import Quantity, Recipe
 from . import corrections
 from .audit import SLOT
 from .contracts import Help, Item, Mention, Timeline
+from .guide import LANGUAGES
 from .numbers import count, kitchen, show, unit_name
 from .reconcile import ALIASES, canonical
 from .view import TimelineView
@@ -121,6 +122,7 @@ class StoryQuestion(BaseModel):
     amounts: list[Amount] = []
     suggestion: Amount | None = None
     suggestion_label: str | None = None
+    hers: str | None = None  # the same question in her language
 
 
 class FilmCut(BaseModel):
@@ -198,6 +200,7 @@ class Story(BaseModel):
     duration: float
     mode: str
     read_only: str | None = None  # the reason, if it cannot be changed
+    her_language: str | None = None
     reread: bool = False  # an earlier version of the engine made this, and the video is still here to read again
     trust: dict[str, int]
     glance: Glance = Glance()
@@ -356,6 +359,7 @@ def build(tl: Timeline, measures: dict[str, float] | None = None) -> Story:
             options = [Option(value=o, label=o) for o in q.options]
         return StoryQuestion(
             id=q.id, kind=q.kind, addition=q.item_id, prompt=q.prompt, start=q.start, end=q.end, options=options,
+            hers=tl.asked[q.id].hers if q.id in tl.asked and tl.asked[q.id].english == q.prompt else None,
             effect=_effect(number, item, home.get(q.item_id), q.kind), amounts=[_amount(a) for a in q.amounts],
             suggestion=_amount(q.suggestion),
             suggestion_label=None if not q.suggestion else "She usually means" if q.suggestion.source == "confirmed"
@@ -395,7 +399,7 @@ def build(tl: Timeline, measures: dict[str, float] | None = None) -> Story:
                            seconds=e.seconds, left_out=e.left_out)
     sources = [i.quantity.source for i in live]
     return Story(
-        title=tl.title, duration=tl.duration, mode=tl.mode,
+        title=tl.title, duration=tl.duration, mode=tl.mode, her_language=LANGUAGES[tl.her_language][0] if tl.her_language else None,
         trust={k: sources.count(k) for k in ("heard", "seen", "confirmed", "unknown")} | {"open": len(tl.questions)},
         ingredients=ingredients, additions=[addition(i) for i in shown], left_out=left_out,
         glance=glance, tools=list(dict.fromkeys(tools)), help=kit,

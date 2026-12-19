@@ -1,7 +1,7 @@
 """A made-up kitchen with every kind of ambiguity, for trying the app without a real recording."""
 from .contracts import Quantity, StepSpan, Word
 from .engine import audit, questions
-from .engine.contracts import Coverage, Event, Gap, Help, Laid, Mention, RawRecipe, Timeline, Typical
+from .engine.contracts import Asked, Coverage, Event, Gap, Help, Laid, Mention, RawRecipe, Timeline, Typical
 from .engine.reconcile import reconcile
 from .engine.story import Story, build
 
@@ -19,6 +19,17 @@ HELP = Help(
               {"step": None, "problem": "The halwa stays watery.", "rescue": "Keep cooking without a lid, stirring often."}],
     swaps=[{"ingredient": "ghee", "instead": "unsalted butter", "changes": "Less nutty, and it browns sooner."}],
     keep="Cool it, cover it and keep it in the fridge for up to 3 days.")
+
+# Each question in Hindi, by what it asks and about which food.
+HERS = {
+    ("what_was_this", None): "यहाँ आपने क्या डाला था?",
+    ("was_it_added", "raisin"): "क्या यहाँ आपने किशमिश डाली थी?",
+    ("which_amount", "sugar"): "चीनी के आपने दो माप बताए थे। सही कौन सा है?",
+    ("same_or_more", "milk"): "यहाँ जो और दूध डाला, वो उसी 1 लीटर में से था या अलग से?",
+    ("amount", "cardamom"): "यहाँ इलायची कितनी डाली थी?",
+    ("amount", "cashew"): "यहाँ काजू कितने डाले थे?",
+    ("amount", "saffron"): "यहाँ केसर कितना डाला था?",
+}
 
 
 def _said(low, unit, high=None):
@@ -92,10 +103,13 @@ def timeline() -> Timeline:
     look = [None, "The colour turns deep.", None, None, None]
     raw = RawRecipe(steps=[{"id": p.id, "text": t, "look_for": c} for p, t, c in zip(plans, text, look)])
     assert not audit.audit(raw, plans), audit.audit(raw, plans)
+    asks, names = questions.build(items, events, LAID), {i.id: i.name for i in items}
     return audit.enforce(Timeline(
         title=TITLE, duration=SECONDS, mode="full", words=words, mentions=mentions, events=events, items=items,
         silences=[(6, 7.4), (14, 19), (54, 59)], steps=audit.written(raw, plans),
-        questions=questions.build(items, events, LAID), laid=LAID, tools=["heavy pan", "wooden spoon"], help=HELP,
+        questions=asks, her_language="hi-IN",
+        asked={q.id: Asked(english=q.prompt, hers=HERS[q.kind, names[q.item_id]]) for q in asks if (q.kind, names[q.item_id]) in HERS},
+        laid=LAID, tools=["heavy pan", "wooden spoon"], help=HELP,
         coverage=Coverage(partial=True, gaps=[Gap(start=51, end=58, reason="Too dark to see.")])))
 
 

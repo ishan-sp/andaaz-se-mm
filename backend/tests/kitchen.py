@@ -6,7 +6,7 @@ from io import BytesIO
 from botocore.exceptions import ClientError
 from PIL import Image
 
-from andaaz.engine.contracts import Finding, RawAmount, RawRecipe, RawSheet, RawSpeech
+from andaaz.engine.contracts import Finding, RawAmount, RawLines, RawRecipe, RawSheet, RawSpeech
 from andaaz.engine.llm import Budget
 
 SUB, RID = "u-1", "r-1"
@@ -34,8 +34,9 @@ class MemoryS3:
 class FakeModels:
     """Answers by schema. A handler gets the prompt and tools, and may raise."""
 
-    def __init__(self, speech=None, sheet=None, finding=None, amount=None, recipe=None):
-        self.handlers = {RawSpeech: speech, RawSheet: sheet, Finding: finding, RawAmount: amount, RawRecipe: recipe}
+    def __init__(self, speech=None, sheet=None, finding=None, amount=None, recipe=None, hers=None):
+        self.handlers = {RawSpeech: speech, RawSheet: sheet, Finding: finding, RawAmount: amount, RawRecipe: recipe,
+                         RawLines: hers}
         self.asked, self.calls, self.lock, self.budget = [], [], threading.Lock(), None
 
     def __call__(self, cap, seconds_left):  # a stage asks for its own gateway

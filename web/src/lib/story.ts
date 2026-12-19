@@ -75,6 +75,7 @@ export interface Question {
   amounts: Amount[];
   suggestion: Amount | null;
   suggestion_label: string | null;
+  hers: string | null;
 }
 
 export interface Glance {
@@ -99,7 +100,7 @@ export interface Help {
 export interface Reply {
   kind: "play" | "change" | "answer" | "unclear";
   text: string;
-  source: "recipe" | "kitchen";
+  source: "recipe" | "kitchen" | "video";
   moments: { label: string; start: number; end: number }[];
   change?: Correction;
 }
@@ -110,6 +111,7 @@ export interface Story {
   duration: number;
   mode: "full" | "visual_only" | "speech_only" | "recipe_only";
   read_only: string | null;
+  her_language: string | null;
   reread: boolean;
   trust: Record<Source | "open", number>;
   glance: Glance;
@@ -204,6 +206,12 @@ export function matches(story: Story, query: string) {
     additions: new Set(story.additions.filter((a) => hit(a.search)).map((a) => a.id)),
     lines: words.length ? story.lines.filter((l) => hit(l.text)).slice(0, 8) : [],
   };
+}
+
+/** The questions she can answer without the video in front of her, in her language where we have it. */
+export function messageToHer(story: Story) {
+  const asks = story.questions.filter((q) => q.kind !== "which_one" && q.kind !== "what_was_this").map((q) => q.hers ?? q.prompt);
+  return asks.length > 1 ? asks.map((text, n) => `${n + 1}. ${text}`).join("\n") : asks[0] ?? "";
 }
 
 /** The parts of the short film that belong to a step. Every step has something to show. */

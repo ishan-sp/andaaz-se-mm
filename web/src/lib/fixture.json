@@ -4,6 +4,7 @@
  "duration": 120.0,
  "mode": "full",
  "read_only": "This is a sample. Upload a recording to answer questions and make changes.",
+ "her_language": "Hindi",
  "reread": false,
  "trust": {
   "heard": 3,
@@ -174,7 +175,7 @@
    "measured_against": null,
    "typical": null,
    "millilitres": null,
-   "search": "ghee clarified butter do chammach"
+   "search": "ghee clarified butter desi do chammach"
   },
   {
    "id": "i2",
@@ -211,7 +212,7 @@
    "measured_against": "brass bowl",
    "typical": null,
    "millilitres": null,
-   "search": "carrot gajar daal do"
+   "search": "carrot gajar shred daal do"
   },
   {
    "id": "i3",
@@ -247,7 +248,7 @@
    "measured_against": null,
    "typical": null,
    "millilitres": null,
-   "search": "milk doodh dudh ek litre"
+   "search": "milk doodh dudh full fat cream whole ek litre"
   },
   {
    "id": "i4",
@@ -277,7 +278,7 @@
    "measured_against": null,
    "typical": null,
    "millilitres": null,
-   "search": "milk doodh dudh"
+   "search": "milk doodh dudh full fat cream whole"
   },
   {
    "id": "i5",
@@ -310,7 +311,7 @@
    "measured_against": null,
    "typical": null,
    "millilitres": null,
-   "search": "sugar cheeni chini shakkar aadha cup nahi paun"
+   "search": "sugar cheeni chini shakkar white granulated aadha cup nahi paun"
   },
   {
    "id": "i7",
@@ -347,7 +348,7 @@
     "unit": "tsp"
    },
    "millilitres": null,
-   "search": "cardamom elaichi ab thodi dalchini nahi thoda sa"
+   "search": "cardamom elaichi green pod cardamon ab thodi dalchini nahi thoda sa"
   },
   {
    "id": "i8",
@@ -383,7 +384,7 @@
    "measured_against": null,
    "typical": null,
    "millilitres": null,
-   "search": "ghee clarified butter ek chammach aur"
+   "search": "ghee clarified butter desi ek chammach aur"
   },
   {
    "id": "i9",
@@ -415,7 +416,7 @@
    "measured_against": null,
    "typical": null,
    "millilitres": null,
-   "search": "cashew kaju chaho to daalo"
+   "search": "cashew kaju nut chaho to daalo"
   },
   {
    "id": "i12",
@@ -444,7 +445,7 @@
    "measured_against": null,
    "typical": null,
    "millilitres": null,
-   "search": "saffron kesar thoda bhi daal do"
+   "search": "saffron kesar strand thread thoda bhi daal do"
   },
   {
    "id": "i6",
@@ -504,7 +505,7 @@
    "measured_against": null,
    "typical": null,
    "millilitres": null,
-   "search": "raisin kishmish"
+   "search": "raisin kishmish golden"
   }
  ],
  "left_out": [
@@ -874,7 +875,8 @@
    ],
    "amounts": [],
    "suggestion": null,
-   "suggestion_label": null
+   "suggestion_label": null,
+   "hers": "यहाँ आपने क्या डाला था?"
   },
   {
    "id": "q-i10-was_it_added",
@@ -900,7 +902,8 @@
    ],
    "amounts": [],
    "suggestion": null,
-   "suggestion_label": null
+   "suggestion_label": null,
+   "hers": "क्या यहाँ आपने किशमिश डाली थी?"
   },
   {
    "id": "q-i5-which_amount",
@@ -924,7 +927,8 @@
     }
    ],
    "suggestion": null,
-   "suggestion_label": null
+   "suggestion_label": null,
+   "hers": "चीनी के आपने दो माप बताए थे। सही कौन सा है?"
   },
   {
    "id": "q-i4-same_or_more",
@@ -950,7 +954,8 @@
    ],
    "amounts": [],
    "suggestion": null,
-   "suggestion_label": null
+   "suggestion_label": null,
+   "hers": "यहाँ जो और दूध डाला, वो उसी 1 लीटर में से था या अलग से?"
   },
   {
    "id": "q-i7-amount",
@@ -963,7 +968,8 @@
    "options": [],
    "amounts": [],
    "suggestion": null,
-   "suggestion_label": null
+   "suggestion_label": null,
+   "hers": "यहाँ इलायची कितनी डाली थी?"
   },
   {
    "id": "q-i9-amount",
@@ -976,7 +982,8 @@
    "options": [],
    "amounts": [],
    "suggestion": null,
-   "suggestion_label": null
+   "suggestion_label": null,
+   "hers": "यहाँ काजू कितने डाले थे?"
   },
   {
    "id": "q-i12-amount",
@@ -989,7 +996,8 @@
    "options": [],
    "amounts": [],
    "suggestion": null,
-   "suggestion_label": null
+   "suggestion_label": null,
+   "hers": "यहाँ केसर कितना डाला था?"
   }
  ],
  "films": {

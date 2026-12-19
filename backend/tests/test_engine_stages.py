@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from andaaz.contracts import Quantity
+from andaaz.contracts import Quantity, Word
 from andaaz.engine import audit, llm, questions, signals, stages
 from andaaz.engine.annotate import annotate, contiguous
 from andaaz.engine.contracts import Event, Item, Mention, RawAmount, Rejected, StepSpan
@@ -15,7 +15,7 @@ from andaaz.engine.reconcile import reconcile
 from andaaz.engine.sheets import contact_sheet
 from andaaz.engine.view import TimelineView
 from andaaz.transcript import parse_words
-from tests.kitchen import FakeModels, jpeg, kitchen, transcript
+from tests.kitchen import RID, SUB, FakeModels, jpeg, kitchen, transcript
 
 WORDS = [("ab", 4), ("thoda", 4.5), ("sa", 5), ("ghee", 5.5), ("daalo", 6), ("do", 12), ("chammach", 12.5),
          ("cheeni", 13), ("paanch", 15), ("minute", 15.5)]
@@ -310,21 +310,21 @@ def test_the_agent_is_cut_off_after_five_tool_calls():
 
 def test_long_speech_is_read_in_blocks_and_one_bad_block_is_a_gap():
     words = parse_words(json.loads(transcript(*[("w", n * 0.6) for n in range(1200)])))
-    seen = []
+    seen, broken = [], (500, 750)
 
     def block(prompt, tools):
         first = int(prompt.split("|")[0])
         seen.append(first)
-        if first == 500:
+        if first in broken:
             raise RuntimeError
         return {"steps": [{"id": "x", "first_word": first, "last_word": first + 5}],
                 "mentions": [{"kind": "ingredient", "first_word": w, "last_word": w, "ingredient": "milk"}
                              for w in (first + 1, first + 550) if w < 1200]}
 
     steps, mentions, gaps = annotate(words, 720, FakeModels(speech=block))
-    assert sorted(seen) == [0, 500, 1000]
+    assert sorted(seen) == [0, 500, 500, 750, 1000]  # the block that failed was tried again, in halves
     assert [m.first_word for m in mentions] == [1, 1001]  # words 500+ belong to the block that failed
-    assert len(gaps) == 1 and (steps[0].first_word, steps[-1].last_word) == (0, 1199)
+    assert len(gaps) == 2 and (steps[0].first_word, steps[-1].last_word) == (0, 1199)
 
 
 def test_steps_cover_every_word_once():
@@ -347,11 +347,52 @@ def test_frame_search_spreads_out_and_survives_saving():
     assert FrameIndex.load(FrameIndex([], []).dump()).search([1, 0]) == []
 
 
-def test_search_returns_moments():
-    tl, ctx, _ = run(FakeModels(**GOOD), words=WORDS)
-    ix = FrameIndex.load(ctx.files.read(f"{ctx.files.run}/index.npz"))
-    found = stages.search(TimelineView(tl), ix, "golden carrots", FakeModels())
-    assert found and found[0].score > 0.9
+def test_the_search_index_is_kept_where_the_ask_box_looks():
+    _, _, s3 = run(FakeModels(**GOOD), words=WORDS)
+    assert FrameIndex.load(s3.files[f"work/{SUB}/{RID}/index.npz"]).search([1, 0, 0.5])
+
+
+def test_one_failed_request_loses_nothing():
+    """Each kind of request fails once. The recipe comes out the same."""
+    failed = set()
+
+    def flaky(name, handler):
+        def call(prompt, tools):
+            if name not in failed:
+                failed.add(name)
+                raise RuntimeError
+            return handler(prompt, tools)
+        return call
+
+    again = run(FakeModels(**GOOD | {k: flaky(k, GOOD[k]) for k in ("speech", "sheet", "recipe")}), words=WORDS)[0]
+    plain = run(FakeModels(**GOOD), words=WORDS)[0]
+    assert failed == {"speech", "sheet", "recipe"} and not again.coverage.partial
+    assert TimelineView(again).recipe().ingredients == TimelineView(plain).recipe().ingredients
+    assert [s.text for s in again.steps] == [s.text for s in plain.steps]
+
+
+def test_a_spent_budget_is_never_tried_again():
+    calls = []
+
+    def broke(prompt, tools):
+        calls.append(1)
+        raise llm.OutOfBudget
+
+    words = parse_words(json.loads(transcript(("milk", 1))))
+    with pytest.raises(RuntimeError):
+        annotate(words, 20, FakeModels(speech=broke))
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("number,unit,unclear", [("0.3", "0.9", True), ("0.9", "0.3", False)])
+def test_only_a_garbled_number_is_doubted(number, unit, unclear):
+    """Transcribe often marks a correct unit word low, so that alone proves nothing."""
+    words = [Word(i=n, text=t, start=n, end=n + 0.5, confidence=float(c)) for n, (t, c) in enumerate(
+        [("two", number), ("cup", unit), ("milk", "0.9")])]
+    raw = {"steps": [], "mentions": [{"kind": "ingredient", "first_word": 0, "last_word": 2, "ingredient": "milk",
+                                      "amount_first": 0, "amount_last": 1}]}
+    _, [m], _ = annotate(words, 10, FakeModels(speech=lambda p, t: raw))
+    assert m.heard == Quantity(source="heard", low=2, high=2, unit="cup") and m.unclear is unclear
 
 
 def test_signals_notice_a_lasting_change():

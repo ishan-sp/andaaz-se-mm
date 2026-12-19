@@ -97,9 +97,11 @@ def parts(tl) -> dict[str, dict]:
              {"for": "steps", "fix": [
                  "step s4: write amounts and times only as {item:..} or {time:..}",
                  f"step s4: use each of these once and no other item: {[sugar, cardamom]}"], "answer": good},
-             {"for": "help", "answer": sample.HELP.model_dump(mode="json", exclude_none=True)}]
+             {"for": "help", "answer": sample.HELP.model_dump(mode="json", exclude_none=True)},
+             {"for": "hers", "language": "Hindi", "answer": {"lines": [{"id": k, "text": a.hers} for k, a in tl.asked.items()]}}]
     sizes = {"speech": [(5200, 1900, 9.8)], "sweep": (1900, 210, 2.4), "closeup": (1900, 150, 2.1), "case": (6400, 420, 8.6),
-             "counter": (4100, 260, 4.9), "amount": (3900, 190, 5.2), "steps": (2100, 520, 6.1), "help": (1300, 480, 5.6)}
+             "counter": (4100, 260, 4.9), "amount": (3900, 190, 5.2), "steps": (2100, 520, 6.1), "help": (1300, 480, 5.6),
+             "hers": (700, 380, 3.9)}
     lanes = {"vision": 8, "resolve": 4, "measure": 4}
 
     def clocked(stage: str, role: str, calls: list[dict]) -> dict:
