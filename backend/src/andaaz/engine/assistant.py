@@ -194,7 +194,7 @@ def look(tl: Timeline, text: str, at: float, raw: RawReply, eyes: Eyes, gate) ->
     with ThreadPoolExecutor(max_workers=9) as pool:
         sheet = contact_sheet(list(pool.map(eyes.frame, times)))
     saw = gate.ask("vision", SIGHT, [{"text": f"The dish is {tl.title[:120]!r}.\nQUESTION\n{text}"}, picture(sheet)], RawSight,
-                   max_tokens=400, about={"for": "look", "times": times})
+                   max_tokens=1000, about={"for": "look", "times": times})
     shown = sorted({times[n - 1] for n in saw.frames if 1 <= n <= len(times)})
     spans: list[Moment] = []
     for t in shown if saw.seen else []:

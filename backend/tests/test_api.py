@@ -227,6 +227,7 @@ def test_coach_compares_only_the_owners_reference_and_does_not_store_the_photo(a
 
         def ask(self, role, system, prompt, schema, **kwargs):
             asked.append(prompt)
+            assert kwargs["max_tokens"] >= 1000  # 300 cut off real answers that began with an explanation
             return schema(comparable=True, closest=2, colour="paler", moisture="wetter")
 
     monkeypatch.setattr(handler, "Models", Stub)
