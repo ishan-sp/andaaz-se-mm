@@ -163,7 +163,7 @@ def enforce(tl: Timeline) -> Timeline:
     tl = tl.model_copy(deep=True)
     for item in [*tl.items, *tl.base_items]:
         if not supported(item, tl):
-            item.quantity = Quantity(source="unknown")
+            item.quantity, item.doubt = Quantity(source="unknown"), None
     left = problems(tl)
     if left:
         raise ValueError("timeline failed its checks: " + "; ".join(left))

@@ -38,7 +38,7 @@ def move_to(items: list[Item], item: Item, event: Event) -> None:
     item.ambiguous_with = []
     for i in (item, holder):
         if i and i.quantity.source == "seen":  # measured at the wrong moment
-            i.quantity, i.evidence_frames, i.scale_reference = Quantity(source="unknown"), [], None
+            i.quantity, i.evidence_frames, i.scale_reference, i.doubt = Quantity(source="unknown"), [], None, None
 
 
 def _edit(items: list[Item], c: Correction, tl: Timeline, n: int) -> None:
@@ -54,7 +54,7 @@ def _edit(items: list[Item], c: Correction, tl: Timeline, n: int) -> None:
             raise CorrectionError("Give a low amount, a high amount and a unit.")
         item.quantity = Quantity(source="confirmed", low=c.low, high=c.high, unit=c.unit)
         item.certain, item.typical, item.suggestion = True, None, None
-        item.heard_options, item.conflict, item.polarity = [], None, "added"
+        item.heard_options, item.conflict, item.polarity, item.doubt = [], None, "added", None
     elif c.op == "separate":
         item.separate = item.certain = True
     elif c.op == "confirm":
@@ -80,7 +80,7 @@ def _edit(items: list[Item], c: Correction, tl: Timeline, n: int) -> None:
         if other is item:
             raise CorrectionError("Choose two different items.")
         if item.quantity.source == "unknown":
-            for field in ("quantity", "evidence_frames", "scale_reference", "heard_options", "suggestion", "typical"):
+            for field in ("quantity", "evidence_frames", "scale_reference", "heard_options", "suggestion", "typical", "doubt"):
                 setattr(item, field, getattr(other, field))
         if other.event_ids and not item.event_ids and not item.placed:  # only said so far: the other shows when
             item.start, item.end, item.group = other.start, other.end, "matched"

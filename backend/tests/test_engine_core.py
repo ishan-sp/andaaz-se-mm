@@ -3,7 +3,7 @@ import random
 import pytest
 
 from andaaz.contracts import Quantity, StepSpan, Word
-from andaaz.engine import audit, corrections, questions
+from andaaz.engine import audit, compose, corrections, questions
 from andaaz.engine.contracts import Correction, Event, Mention, RawRecipe, Timeline
 from andaaz.engine.reconcile import canonical, reconcile
 from andaaz.engine.view import TimelineView
@@ -321,3 +321,63 @@ def test_what_she_forgot_to_say_joins_the_moment_it_went_in():
 def test_saying_milk_while_pouring_curd_is_pointed_out():
     item, = reconcile([_said(1, 10, "milk")], [_seen(1, 10, "yogurt")])
     assert item.conflict == "She said milk. In the video it looks more like yogurt."
+
+
+# --- amounts worth checking with her -------------------------------------------------------
+
+def heard(low, unit, high=None):
+    return Quantity(source="heard", low=low, high=high or low, unit=unit)
+
+
+def doubtful(quantity, typical, name="salt", others=()):
+    """One item after the writer gave its own idea of the usual amount."""
+    items = reconcile([mention("m1", 10, name=name, heard=quantity), *others], [])
+    raw = RawRecipe(steps=[], typical=[{"item_id": i.id, "low": typical[0], "high": typical[1], "unit": typical[2]}
+                                       for i in items if i.name == name])
+    compose.typical(raw, items)
+    return items
+
+
+def test_a_clear_word_that_cannot_be_right_is_asked_about():
+    [salt] = doubtful(heard(1, "cup"), (1, 2, "tsp"))
+    assert salt.doubt == "unusual" and salt.quantity == heard(1, "cup")  # her words are never changed
+    [q] = questions.build([salt], [])
+    assert q.kind == "which_amount" and q.amounts == [salt.quantity] and "1 cup of salt is a lot" in q.prompt
+
+
+@pytest.mark.parametrize("said,usual", [
+    ((1, "tbsp"), (1, 2, "tsp")), ((1, "kg"), (500, 750, "g")), ((1, "cup"), (1, 2, "piece")), ((0.1, "tsp"), (1, 2, "tsp"))])
+def test_a_generous_small_or_incomparable_amount_is_left_alone(said, usual):
+    assert doubtful(heard(*said), usual)[0].doubt is None
+
+
+def test_cooking_for_a_crowd_is_not_a_mistake():
+    items = reconcile([mention("m1", 10, name="salt", heard=heard(1, "cup")), mention("m2", 30, name="sugar", heard=heard(5, "kg"))], [])
+    raw = RawRecipe(steps=[], typical=[{"item_id": i.id, "low": 1, "high": 2, "unit": "tsp" if i.name == "salt" else "cup"}
+                                       for i in items])
+    compose.typical(raw, items)
+    assert [i.doubt for i in items] == [None, None]
+
+
+def test_a_garbled_number_is_kept_and_asked_about_until_she_settles_it():
+    m = mention("m1", 10, heard=HEARD)
+    m.unclear = True
+    items = reconcile([m], [])
+    asks = questions.build(items, [])
+    assert items[0].quantity == HEARD and items[0].doubt == "unclear" and "unclear here" in asks[0].prompt
+    tl = Timeline(title="t", duration=60, mode="speech_only", mentions=[m], items=items, questions=asks)
+    fixed = corrections.apply(tl, Correction(op="set_amount", item_id=items[0].id, low=3, high=3, unit="tbsp"))
+    assert fixed.items[0].doubt is None and not [q for q in fixed.questions if q.kind == "which_amount"]
+
+
+def test_saying_it_twice_clearly_once_is_enough():
+    a, b = mention("m1", 10, heard=HEARD), mention("m2", 14, heard=HEARD)
+    a.unclear = True
+    assert all(i.doubt is None for i in reconcile([a, b], []))
+
+
+@pytest.mark.parametrize("a,b,same", [("Cashew nuts", "cashew", True), ("desi ghee", "ghee", True), ("green cardamom pods", "elaichi", True),
+                                      ("full-fat milk", "doodh", True), ("milk powder", "milk", False), ("black cardamom", "cardamom", False),
+                                      ("coconut milk", "milk", False)])
+def test_two_names_for_one_food(a, b, same):
+    assert (canonical(a) == canonical(b)) is same

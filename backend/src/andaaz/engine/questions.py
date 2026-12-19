@@ -1,5 +1,6 @@
 """Decides what is worth asking. Ranked by how much the answer changes the recipe."""
-from .numbers import show
+from ..contracts import Quantity
+from .numbers import kitchen, show
 from .reconcile import canonical
 from .contracts import AskDadi, Event, Item, Laid
 
@@ -33,6 +34,14 @@ def build(items: list[Item], events: list[Event], laid: list[Laid] = ()) -> list
         if item.ambiguous_with and not item.certain:
             options = [e for e in [*item.event_ids, *item.ambiguous_with] if e in when]
             ask(item, "which_one", 1.5, f"Which moment is the {item.name}?", options=options)
+        if item.included and item.doubt and not item.certain and item.quantity.source in ("heard", "seen"):
+            amount = show(kitchen(item.quantity))
+            if item.doubt == "unclear":
+                prompt = f"The recording is unclear here. Did she say {amount} of {item.name}?"
+            else:
+                usual = show(Quantity(source="heard", low=item.typical.low, high=item.typical.high, unit=item.typical.unit))
+                prompt = f"{amount} of {item.name} is a lot. This dish usually takes {usual}. Is {amount} right?"
+            ask(item, "which_amount", 2.4, prompt, amounts=[item.quantity])
         if not item.included or item.quantity.source != "unknown":
             continue
         said = next((i for i in items if i.included and i.name == item.name and i.start < item.start

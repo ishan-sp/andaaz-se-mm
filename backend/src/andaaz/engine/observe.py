@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from . import signals
 from .contracts import Event, Gap, RawHit, RawSheet
 from .index import EVERY_S, FrameIndex
+from .llm import OutOfBudget, OutOfTime
 from .reconcile import LOOKS, canonical
 from .sheets import contact_sheet, picture
 
@@ -100,15 +101,15 @@ def observe(frame: Callable[[float], bytes], duration: float, last_frame: float,
     def visible(t: float) -> bool:
         return not any(a <= t < b for a, b in dark)
 
-    def look(times: list[float], detector: str) -> list[Event] | None:
-        """None means nobody looked. An empty list means nothing happened."""
+    def look(times: list[float], detector: str, again: bool = True) -> list[Event] | None:
+        """None means nobody looked, even at a second try. An empty list means nothing happened."""
         try:
             sheet = models.ask("fast", PROMPT, [{"text": task},
                                                 picture(contact_sheet([frame(t) for t in times]))],
                                RawSheet, max_tokens=900, about={"for": detector, "times": times})
         except Exception as exc:
             log.warning("look failed: %s", type(exc).__name__)
-            return None
+            return look(times, detector, False) if again and not isinstance(exc, (OutOfBudget, OutOfTime)) else None
         return _events(sheet.hits, times, duration, detector)
 
     every = 1.0 if duration <= 180 else 2.0

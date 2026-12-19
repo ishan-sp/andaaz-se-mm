@@ -19,7 +19,12 @@ ALIASES = {alias: name for name, aliases in {
     "turmeric": "haldi", "cumin": "jeera zeera", "coriander": "dhania", "onion": "pyaz pyaaz", "tomato": "tamatar",
     "chilli": "chili mirch", "ginger": "adrak", "garlic": "lahsun", "oil": "tel", "yogurt": "dahi curd yoghurt",
     "flour": "atta maida", "semolina": "suji sooji rava", "rice": "chawal",
-}.items() for alias in ([aliases] if name == "ghee" else aliases.split())}
+}.items() for alias in ([aliases] if name == "ghee" else aliases.split())} | {
+    # Two English names for one food. Different foods stay apart: milk powder is not milk.
+    "cashew nut": "cashew", "desi ghee": "ghee", "full fat milk": "milk", "full cream milk": "milk", "whole milk": "milk",
+    "green cardamom": "cardamom", "cardamom pod": "cardamom", "green cardamom pod": "cardamom", "cardamon": "cardamom", "saffron strand": "saffron",
+    "saffron thread": "saffron", "almond flake": "almond", "golden raisin": "raisin", "carrot shred": "carrot",
+    "white sugar": "sugar", "granulated sugar": "sugar", "black peppercorn": "black pepper", "peppercorn": "black pepper"}
 LOOKS = {name.replace("_", " "): look for look, names in {
     "white liquid": "milk cream yogurt", "white powder": "sugar salt flour milk_powder",
     "clear liquid": "water", "fat": "ghee oil butter", "nuts": "cashew almond pistachio raisin nut dry_fruit",
@@ -155,7 +160,7 @@ def corrected(mentions: list[Mention]) -> tuple[list[Mention], dict[str, str]]:
         if wrong != right:
             slip.heard = None  # "one litre" was said of the wrong food
         elif fix.heard:
-            slip.heard = fix.heard
+            slip.heard, slip.unclear = fix.heard, fix.unclear
     return out, notes
 
 
@@ -223,6 +228,11 @@ def reconcile(mentions: list[Mention], events: list[Event]) -> list[Item]:
         items.append(Item(id="", group="unseen", name=name, start=m.start, end=m.end, mention_ids=[m.id],
                           polarity="not_added"))
 
+    by_id = {m.id: m for m in mentions}
+    for i in items:
+        said_so = [by_id[m] for m in i.mention_ids if by_id[m].heard and by_id[m].heard == i.quantity]
+        if said_so and all(m.unclear for m in said_so):
+            i.doubt = "unclear"
     return number(items)
 
 

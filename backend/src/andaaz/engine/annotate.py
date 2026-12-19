@@ -7,13 +7,15 @@ from pydantic import ValidationError
 
 from ..contracts import Quantity, StepSpan, Word
 from .contracts import Gap, Mention, RawMention, RawSpeech
-from .numbers import TIME_UNITS, count, has_number, parse_amount
+from .llm import OutOfBudget, OutOfTime
+from .numbers import TIME_UNITS, count, has_number, is_number, parse_amount
 from .reconcile import canonical
 
 log = logging.getLogger(__name__)
 FLAME = re.compile(r"\b(low|medium|high|slow|gentle|strong|full|flame)\b", re.I)
 NOTES = ("tip", "heat", "prep", "tool", "serves")
-BLOCK, OWN = 600, 500  # each block reads 100 words past the part it answers for
+OWN, PAST = 500, 100  # each request answers for 500 words, and reads 100 more to see where things end
+UNCLEAR = 0.5  # Transcribe's own doubt about a word. Units are often marked low and still right, so only numbers count.
 
 PROMPT = """You mark up a home cook's commentary, often mixed Hindi and English or another Indian language.
 Input lines are number|word. Refer to words only by number.
@@ -85,7 +87,9 @@ def _mention(raw: RawMention, words: list[Word], duration: float) -> Mention | N
                    quote=said, gloss=gloss,
                    ingredient=name if raw.kind in ("ingredient", "prep") else None, tense=raw.tense, polarity=raw.polarity,
                    takes_back=canonical(raw.takes_back) if raw.kind == "ingredient" and raw.polarity != "not_added" else None,
-                   amount_quote=quote, heard=heard, claimed=claimed)
+                   amount_quote=quote, heard=heard, claimed=claimed,
+                   unclear=bool(heard) and any(w.confidence < UNCLEAR and is_number(w.text)
+                                               for w in words[raw.amount_first:raw.amount_last + 1]))
 
 
 def contiguous(spans: list[StepSpan], n: int) -> list[StepSpan]:
@@ -99,32 +103,35 @@ def contiguous(spans: list[StepSpan], n: int) -> list[StepSpan]:
 
 
 def annotate(words: list[Word], duration: float, models) -> tuple[list[StepSpan], list[Mention], list[Gap]]:
-    def block(a: int) -> RawSpeech | None:
-        text = "\n".join(f"{w.i}|{w.text}" for w in words[a:a + BLOCK])
+    def block(a: int, own: int = OWN, again: bool = True) -> list[tuple[int, int, RawSpeech | None]]:
+        """Reads one stretch. If that fails it is read once more, in halves: long answers are what usually breaks."""
+        upto = min(a + own + PAST, len(words))
         try:
-            return models.ask("fast", PROMPT, text, RawSpeech, max_tokens=8000,
-                              about={"for": "speech", "words": [a, min(a + BLOCK, len(words)) - 1]})
+            return [(a, own, models.ask("fast", PROMPT, "\n".join(f"{w.i}|{w.text}" for w in words[a:upto]), RawSpeech,
+                                        max_tokens=8000, about={"for": "speech", "words": [a, upto - 1]}))]
         except Exception as exc:
             log.warning("speech block failed: %s", type(exc).__name__)
-            return None
+            if not again or isinstance(exc, (OutOfBudget, OutOfTime)):
+                return [(a, own, None)]
+        half = own // 2 if min(own, len(words) - a) > PAST else own
+        return [row for b in range(a, min(a + own, len(words)), half) for row in block(b, half, again=False)]
 
-    starts = list(range(0, len(words), OWN))
     with ThreadPoolExecutor(max_workers=4) as pool:
-        results = list(zip(starts, pool.map(block, starts)))
-    if all(raw is None for _, raw in results):
+        results = [row for rows in pool.map(block, range(0, len(words), OWN)) for row in rows]
+    if all(raw is None for *_, raw in results):
         raise RuntimeError("the speech could not be read")
     spans: list[StepSpan] = []
     kept: dict[tuple, Mention] = {}
-    for a, raw in results:
+    for a, own, raw in results:
         if raw is None:
             continue
-        spans += [s for s in raw.steps if a <= s.first_word < a + OWN]
+        spans += [s for s in raw.steps if a <= s.first_word < a + own]
         for r in raw.mentions:
-            if a <= r.first_word < a + OWN and (m := _mention(r, words, duration)):
+            if a <= r.first_word < a + own and (m := _mention(r, words, duration)):
                 kept.setdefault((m.first_word, m.kind, m.ingredient or ""), m)
     mentions = [kept[k] for k in sorted(kept)]
     for n, m in enumerate(mentions, 1):
         m.id = f"m{n}"
-    gaps = [Gap(start=min(words[a].start, duration), end=min(words[min(a + OWN, len(words)) - 1].end, duration),
-                reason="The speech here could not be read.") for a, raw in results if raw is None]
+    gaps = [Gap(start=min(words[a].start, duration), end=min(words[min(a + own, len(words)) - 1].end, duration),
+                reason="The speech here could not be read.") for a, own, raw in results if raw is None]
     return contiguous(spans, len(words)), mentions, gaps

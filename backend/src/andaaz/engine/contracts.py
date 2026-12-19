@@ -118,6 +118,15 @@ class Swap(BaseModel):
     changes: str = Field("", max_length=200)
 
 
+class RawLine(BaseModel):
+    id: str
+    text: str = Field(max_length=300)
+
+
+class RawLines(BaseModel):
+    lines: list[RawLine]
+
+
 class RawHelp(BaseModel):
     covers: Literal["whole", "stops_early", "starts_late", "unclear"]
     missing: str | None = Field(None, max_length=300)
@@ -145,6 +154,7 @@ class Mention(BaseModel):
     polarity: Polarity = "added"
     amount_quote: str | None = None
     heard: Quantity | None = None  # parsed by code from amount_quote
+    unclear: bool = False  # the recording garbles the number itself
     takes_back: str | None = None  # an earlier name, or this same one if only the amount was wrong
     claimed: Quantity | None = None  # the model's reading when code cannot check it; only pre-fills a question
     gloss: str | None = None  # her tip, heat, preparation, tool or number of people, in English
@@ -188,6 +198,7 @@ class Item(BaseModel):
     heard_options: list[Quantity] = []  # she gave different amounts for this one pour
     separate: bool = False  # a person said this is extra, not part of an earlier amount
     placed: bool = False  # a person chose the time, so the events no longer say when
+    doubt: Literal["unclear", "unusual"] | None = None  # why a known amount is worth checking with her
     typical: Typical | None = None
     suggestion: Quantity | None = None
     certain: bool = False  # a person settled that this was added
@@ -222,6 +233,13 @@ class AskDadi(BaseModel):
     amounts: list[Quantity] = []
     other_id: str | None = None
     suggestion: Quantity | None = None
+
+
+class Asked(BaseModel):
+    """A question as she would read it. Only used while the English still says the same."""
+
+    english: str
+    hers: str
 
 
 class Laid(BaseModel):
@@ -278,6 +296,8 @@ class Timeline(BaseModel):
     laid: list[Laid] = []
     tools: list[str] = []
     help: Help | None = None
+    her_language: str | None = None  # when it is not English
+    asked: dict[str, Asked] = {}
     coverage: Coverage = Coverage()
     base_items: list[Item] = []  # before any correction, so edits can be replayed
     log: list[Correction] = []

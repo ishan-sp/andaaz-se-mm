@@ -207,6 +207,23 @@ def has_number(text: str) -> bool:
     return False
 
 
+def is_number(word: str) -> bool:
+    """True if this one word is, or holds, a number."""
+    return any(t[0].isdigit() or t in ONES or t in PARTS or t in SHIFTS or t in SCALES for t in _tokens(word))
+
+
+# Roughly, in millilitres or grams. Only good enough to notice an amount that can't be right.
+SIZE = {"tsp": 5, "spoon": 10, "tbsp": 15, "cup": 240, "katori": 150, "glass": 250, "ml": 1, "litre": 1000, "g": 1, "kg": 1000,
+        "pinch": 0.5, "handful": 40}
+
+
+def times_usual(q: Quantity, high: float, unit: str) -> float | None:
+    """How many times the most a recipe would use. None if the two can't be compared."""
+    if q.unit == unit:
+        return q.low / high
+    return q.low * SIZE[q.unit] / (high * SIZE[unit]) if q.unit in SIZE and unit in SIZE else None
+
+
 def unit_name(text: str | None) -> str | None:
     toks = [t for t in _tokens(text or "") if t not in JOINERS]
     return UNITS.get(toks[-1]) if toks else None
