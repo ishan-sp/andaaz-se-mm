@@ -1,6 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent, Ref } from "react";
-import { amountOf, captionsAt, filmStep, inThePan, lineAt, nextPour, pours, previousPour, stepAt, timecode } from "../lib/story";
+import { asUsed } from "../lib/pantry";
+import { amountOf, captionsAt, filmStep, lineAt, nextPour, pours, previousPour, stepAt, timecode } from "../lib/story";
 import type { Addition, Cut, Story } from "../lib/story";
 import { Bowl } from "./Bowl";
 import { Filmstrip } from "./Filmstrip";
@@ -197,8 +198,6 @@ export function Player({ ref, story, onExpired, onOpen, onScene, onRetime, lit, 
   const at = (time: number) => `${100 * time / story.duration}%`;
   const stepNumber = step ? story.steps.indexOf(step) + 1 : 0;
 
-  const gapAt = story.chapters.find((c) => c.kind === "gap" && c.start <= t && t <= c.end);
-  const pan = inThePan(story, t);
   const preview = aimed ?? over;
 
   // Markers that would touch go on the next row down.
@@ -206,10 +205,10 @@ export function Player({ ref, story, onExpired, onOpen, onScene, onRetime, lit, 
   const markers = pours(story).map((c, n) => {
     const addition = story.additions.find((a) => a.id === c.addition)!;
     const start = moving?.id === addition.id && moving.t !== undefined ? moving.t : c.start;
-    const x = Math.min(start / story.duration * width, width - 40);
+    const x = Math.min(start / story.duration * width, width - 46);
     let row = rows.findIndex((end) => x >= end);
     if (row < 0) row = rows.push(0) - 1;
-    rows[row] = x + 42;
+    rows[row] = x + 46;
     return { c, n, addition, x, row };
   });
   const single = (a: Addition) => a.moments.length === 1;
@@ -238,16 +237,29 @@ export function Player({ ref, story, onExpired, onOpen, onScene, onRetime, lit, 
         ) : <p className="stage-note">{story.read_only ?? "No source video is available for this recipe."}</p>}
         <div className="overlay">
           {showing.map((a) => (
-            <span key={a.id} className="going-in"><Bowl name={a.name} size={44} pour />
+            <span key={a.id} className="going-in"><Bowl name={asUsed(story, a)} amount={a.amount} size={54} pour />
               {a.amount ? `${amountOf(a, scale)} ${a.name}` : `${a.name}: amount not known`}</span>
           ))}
         </div>
         {!mini && source && !playing && t < 0.1 && (
           <button type="button" className="big-play" onClick={toggle} aria-label="Play the video"><Icon name="play" size={28} /></button>
         )}
+        {!mini && <p className="subtitle">{label || (playing || t > 0 ? lineAt(story, t)?.text : "")}</p>}
+        {!mini && source && (
+          <div className={`bar ${playing ? "" : "resting"}`}>
+            <button type="button" className="bar-button" onClick={toggle} aria-label={playing ? "Pause" : "Play"}><Icon name={playing ? "pause" : "play"} size={22} /></button>
+            <button type="button" className="bar-button" disabled={!previous} aria-label={`Back to ${previous?.label ?? "the start"}`} title={previous?.label} onClick={() => controls.seek(previous!.start)}><Icon name="back" /></button>
+            <button type="button" className="bar-button" disabled={!next} aria-label={`On to ${next?.label ?? "the end"}`} title={next?.label} onClick={() => controls.seek(next!.start)}><Icon name="next" /></button>
+            <span className="tabular-nums">{timecode(t)} / {timecode(story.duration)}</span>
+            <span className="bar-space" />
+            <button type="button" className="bar-button" aria-label={muted ? "Turn sound on" : "Turn sound off"}
+              onClick={() => { if (video.current) video.current.muted = !muted; }}><Icon name={muted ? "mute" : "sound"} /></button>
+            <button type="button" className="bar-button" aria-label="Full screen"
+              onClick={() => void (document.fullscreenElement ? document.exitFullscreen() : stage.current?.requestFullscreen?.())}><Icon name="expand" /></button>
+          </div>
+        )}
       </div>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <p className="her-words">{label || gapAt?.label || (lineAt(story, t) ? `“${lineAt(story, t)!.text}”` : "")}</p>
       {!mini && (
         <>
           <div className="timeline">
@@ -258,8 +270,8 @@ export function Player({ ref, story, onExpired, onOpen, onScene, onRetime, lit, 
               }} onPointerLeave={() => setOver(undefined)}>
               <Filmstrip src={source} duration={story.duration} />
               <span className="ahead" style={{ left: at(t) }} />
-              {story.chapters.map((c, n) => c.kind === "done" || c.kind === "gap" ? (
-                <span key={n} className={c.kind} style={{ left: at(c.start), width: at(Math.max(c.end - c.start, story.duration / 200)) }} />
+              {story.chapters.map((c, n) => c.kind === "gap" ? (
+                <span key={n} className="gap" style={{ left: at(c.start), width: at(Math.max(c.end - c.start, story.duration / 200)) }} />
               ) : null)}
               {story.additions.filter((a) => lit?.includes(a.id)).flatMap((a) => a.moments.map((m) => (
                 <span key={m.id} className="lit" style={{ left: at(m.start), width: at(Math.max(m.end - m.start, story.duration / 60)) }} />
@@ -275,16 +287,13 @@ export function Player({ ref, story, onExpired, onOpen, onScene, onRetime, lit, 
                 </span>
               )}
             </div>
-            <div className="said" aria-hidden="true">
-              {story.lines.map((l) => <span key={l.start} style={{ left: at(l.start), width: at(Math.max(l.end - l.start, story.duration / 200)) }} />)}
-            </div>
-            <div className="markers" style={{ height: `${Math.max(rows.length, 1) * 46}px` }}>
+            <div className="markers" style={{ height: `${Math.max(rows.length, 1) * 50}px` }}>
               {markers.map(({ c, n, addition, x, row }) => (
                 <button key={`${c.addition}-${n}`} type="button" data-pours
                   className={`marker ${addition.status} ${moving?.id === addition.id && moving.t !== undefined ? "moving" : ""} ${lit?.includes(addition.id) ? "on" : ""}`}
                   title={`${c.label} · ${timecode(c.start)}${onRetime && single(addition) ? " · drag to move" : ""}`}
                   aria-label={`${c.label} goes in at ${timecode(c.start)}`}
-                  style={{ transform: `translate(${x}px, ${row * 46}px)` }}
+                  style={{ transform: `translate(${x}px, ${row * 50}px)` }}
                   onPointerDown={(event) => {
                     moved.current = false;
                     if (!onRetime || !single(addition) || event.button) return;
@@ -309,28 +318,10 @@ export function Player({ ref, story, onExpired, onOpen, onScene, onRetime, lit, 
                     if (source) controls.playClip(c.start, c.end);
                     else onOpen?.(addition, event.currentTarget);
                   }}>
-                  <Bowl name={addition.name} size={40} />
+                  <Bowl name={asUsed(story, addition)} amount={addition.amount} size={46} />
                 </button>
               ))}
             </div>
-          </div>
-          <div className="transport">
-            <button type="button" className="round" disabled={!source} onClick={toggle} aria-label={playing ? "Pause" : "Play"}>
-              <Icon name={playing ? "pause" : "play"} /></button>
-            <button type="button" className="chip" disabled={!previous} aria-label={`Back to ${previous?.label ?? "the start"}`} onClick={() => controls.seek(previous!.start)}>
-              <Icon name="back" size={14} /> <span>{previous?.label ?? "Start"}</span></button>
-            <span className="tabular-nums quiet">{timecode(t)} / {timecode(story.duration)}{step && <span> · Step {stepNumber}</span>}</span>
-            <button type="button" className="chip" disabled={!next} aria-label={`On to ${next?.label ?? "the end"}`} onClick={() => controls.seek(next!.start)}>
-              <span>{next?.label ?? "End"}</span> <Icon name="next" size={14} /></button>
-            <button type="button" className="round plain" disabled={!source} aria-label={muted ? "Turn sound on" : "Turn sound off"}
-              onClick={() => { if (video.current) video.current.muted = !muted; }}><Icon name={muted ? "mute" : "sound"} /></button>
-            <button type="button" className="round plain" disabled={!source} aria-label="Full screen"
-              onClick={() => void (document.fullscreenElement ? document.exitFullscreen() : stage.current?.requestFullscreen?.())}><Icon name="expand" /></button>
-          </div>
-          <div className="pan-now">
-            <span className="quiet">In the pan</span>
-            {pan.length ? <ul>{pan.map((name) => <li key={name}><Bowl name={name} size={38} pour={playing && showing.some((a) => a.name === name)} /><span>{name}</span></li>)}</ul>
-              : <span className="quiet">nothing yet</span>}
           </div>
         </>
       )}

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { listMeasures, saveMeasure } from "../lib/api";
 
 export function Measures() {
@@ -20,13 +21,14 @@ export function Measures() {
   });
   return (
     <section className="screen narrow">
+      <Link className="text-link" to="/recipes">My recipes</Link>
       <h1>Dadi’s measures</h1>
       <p className="lede">Fill her usual spoon or katori with water, then measure how many millilitres it holds.</p>
       {query.isPending ? <p role="status">Loading measures…</p> : query.isError ? (
         <p role="alert">{query.error.message}</p>
       ) : (
         <>
-          <dl className="ingredients">
+          <dl className="measure-list">
             {Object.entries(query.data.measures).sort(([a], [b]) => a.localeCompare(b)).map(([name, amount]) => (
               <div key={name}><dt>{name}</dt><dd>{amount} mL</dd></div>
             ))}

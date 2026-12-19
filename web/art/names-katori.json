@@ -1,0 +1,107 @@
+{
+ "carrot": {
+  "words": "carrot gajar radish mooli beetroot"
+ },
+ "onion": {
+  "words": "onion pyaz pyaaz shallot"
+ },
+ "tomato": {
+  "words": "tomato tamatar"
+ },
+ "potato": {
+  "words": "potato aloo cauliflower gobi pumpkin"
+ },
+ "herbs": {
+  "words": "coriander dhania mint pudina curry methi fenugreek herb leaf leaves tulsi"
+ },
+ "green-chilli": {
+  "words": "chilli chili mirch green_chilli green_chili"
+ },
+ "ginger": {
+  "words": "ginger adrak garlic lahsun lehsun paste"
+ },
+ "capsicum": {
+  "words": "capsicum bell_pepper shimla_mirch shimla"
+ },
+ "spinach": {
+  "words": "spinach palak saag cabbage lettuce"
+ },
+ "mushroom": {
+  "words": "mushroom khumb"
+ },
+ "turmeric": {
+  "words": "turmeric haldi hing asafoetida"
+ },
+ "chilli": {
+  "words": "chilli_powder chili_powder red_chilli red_chili lal_mirch paprika"
+ },
+ "masala": {
+  "words": "masala garam coriander_powder dhania_powder cumin_powder jeera_powder cardamom_powder spice amchur"
+ },
+ "seeds": {
+  "words": "cumin jeera zeera fennel saunf ajwain carom seed sesame til"
+ },
+ "mustard": {
+  "words": "mustard rai sarson kalonji nigella pepper kalimirch"
+ },
+ "cardamom": {
+  "words": "cardamom elaichi"
+ },
+ "clove": {
+  "words": "clove laung"
+ },
+ "cinnamon": {
+  "words": "cinnamon dalchini bay tejpatta"
+ },
+ "saffron": {
+  "words": "saffron kesar"
+ },
+ "jaggery": {
+  "words": "jaggery gud gur"
+ },
+ "khoya": {
+  "words": "khoya mawa khoa crumb chhena"
+ },
+ "cashew": {
+  "words": "cashew kaju peanut moongphali"
+ },
+ "almond": {
+  "words": "almond badam walnut akhrot nut dry_fruit"
+ },
+ "pistachio": {
+  "words": "pistachio pista"
+ },
+ "raisin": {
+  "words": "raisin kishmish date khajur tamarind imli"
+ },
+ "chickpea": {
+  "words": "chickpea chana chole rajma bean"
+ },
+ "pea": {
+  "words": "pea peas matar"
+ },
+ "dal": {
+  "words": "dal daal lentil moong toor arhar urad masoor"
+ },
+ "coconut": {
+  "words": "coconut nariyal"
+ },
+ "corn": {
+  "words": "corn makai bhutta"
+ },
+ "rose-water": {
+  "words": "rose rose_water gulab kewra"
+ },
+ "lemon-juice": {
+  "words": "lemon nimbu lime vinegar sirka"
+ },
+ "gravy": {
+  "words": "gravy puree tomato_puree tomato_paste sauce ketchup"
+ },
+ "pieces": {
+  "words": ""
+ },
+ "besan": {
+  "words": "besan gram_flour semolina suji sooji rava"
+ }
+}

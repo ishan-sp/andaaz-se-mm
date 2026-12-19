@@ -4,6 +4,7 @@ Everything is built in code (no scanned food), so any ingredient can be added as
 Units are metres. Blender 5.3, Cycles on the GPU. See README.md in this folder.
 """
 import math
+import pathlib
 
 import bpy
 import numpy as np
@@ -12,7 +13,7 @@ from mathutils import Vector
 TAU = 2 * math.pi
 
 
-def setup(width, height, samples, hdr, transparent=True):
+def setup(width, height, samples, hdr, transparent=True, look="AgX - Medium High Contrast"):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
@@ -33,7 +34,7 @@ def setup(width, height, samples, hdr, transparent=True):
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGBA" if transparent else "RGB"
     scene.view_settings.view_transform = "AgX"
-    scene.view_settings.look = "AgX - Medium High Contrast"
+    scene.view_settings.look = look
     world = bpy.data.worlds.new("world")
     scene.world = world
     world.use_nodes = True
@@ -354,3 +355,37 @@ def ease(t, start, end):
 
 def blend(a, b, f):
     return tuple(x + (y - x) * f for x, y in zip(a, b))
+
+
+# --- one animated picture -------------------------------------------------------------------------
+
+FRAMES, FPS, SIDE = 36, 18, 512  # every asset has the same shape, so the page can play any of them
+
+
+def shoot(scene, out, name, frame, after=None, only=None):
+    """Calls frame(0..35) and saves OUT/NAME/NN.png. Finished pictures are skipped. The last one is also the still."""
+    folder = pathlib.Path(out) / name
+    folder.mkdir(parents=True, exist_ok=True)
+    for index in only or range(FRAMES):
+        frame(index)
+        if after:
+            bpy.context.view_layer.update()
+            after(index)
+        path = folder / f"{index:02d}.png"
+        if path.exists():
+            continue
+        scene.render.filepath = str(path)
+        bpy.ops.render.render(write_still=True)
+
+
+def bounce(t, land, height=0.10, gravity=3.2, spring=0.42):
+    """Height above its place of something dropped so that it first lands at `land`, then bounces and settles."""
+    if t < land:
+        return min(gravity * (land - t) ** 2 / 2, height * 4)
+    speed, start = math.sqrt(2 * gravity * height) * spring, land
+    while speed > 0.03:
+        last = 2 * speed / gravity
+        if t < start + last:
+            return speed * (t - start) - gravity * (t - start) ** 2 / 2
+        start, speed = start + last, speed * spring
+    return 0.0

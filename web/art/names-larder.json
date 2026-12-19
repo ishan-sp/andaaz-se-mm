@@ -1,0 +1,195 @@
+{
+ "packet-white": {
+  "words": "sugar salt baking_soda baking_powder cornflour cornstarch icing_sugar powdered_sugar milk_powder coconut_powder garlic_powder onion_powder",
+  "loop": false,
+  "label": true
+ },
+ "packet-yellow": {
+  "words": "turmeric haldi turmeric_powder haldi_powder curry_powder custard_powder mustard_powder besan gram_flour",
+  "loop": false,
+  "label": true
+ },
+ "packet-red": {
+  "words": "chilli_powder chili_powder red_chilli lal_mirch mirch_powder kashmiri_mirch paprika cayenne sumac",
+  "loop": false,
+  "label": true
+ },
+ "packet-brown": {
+  "words": "garam_masala cumin_powder jeera_powder coriander_powder dhania_powder cinnamon_powder cocoa cocoa_powder nutmeg jaiphal chaat_masala chole_masala amchur brown_sugar pepper_powder",
+  "loop": false,
+  "label": true
+ },
+ "packet-any": {
+  "words": "packet mix chickpea chana chole makhana soya_chunk corn_kernel",
+  "loop": false,
+  "label": true
+ },
+ "spoon-white": {
+  "words": "sugar salt baking_soda baking_powder cornflour cornstarch icing_sugar",
+  "loop": false
+ },
+ "spoon-yellow": {
+  "words": "turmeric haldi curry_powder mustard_powder",
+  "loop": false
+ },
+ "spoon-red": {
+  "words": "chilli_powder chili_powder red_chilli lal_mirch paprika cayenne",
+  "loop": false
+ },
+ "spoon-brown": {
+  "words": "garam_masala cumin_powder jeera_powder coriander_powder dhania_powder cinnamon_powder cocoa nutmeg chaat_masala amchur",
+  "loop": false
+ },
+ "masala-dabba": {
+  "words": "spice masala mixed_spice masala_dabba spice_box",
+  "loop": false
+ },
+ "milk": {
+  "words": "milk doodh buttermilk chaas",
+  "loop": false
+ },
+ "water": {
+  "words": "water pani",
+  "loop": false
+ },
+ "oil": {
+  "words": "oil tel olive_oil mustard_oil vegetable_oil sunflower_oil",
+  "loop": false
+ },
+ "cream": {
+  "words": "cream malai fresh_cream heavy_cream coconut_milk",
+  "loop": false
+ },
+ "sauce": {
+  "words": "soy_sauce vinegar sirka worcestershire_sauce fish_sauce vanilla_extract",
+  "loop": false
+ },
+ "puree": {
+  "words": "tomato_puree tomato_sauce ketchup passata marinara",
+  "loop": false
+ },
+ "stock": {
+  "words": "stock broth yakhni chicken_stock vegetable_stock",
+  "loop": false
+ },
+ "sugar": {
+  "words": "sugar cheeni shakkar caster_sugar",
+  "loop": false
+ },
+ "rice": {
+  "words": "rice chawal basmati",
+  "loop": false
+ },
+ "dal": {
+  "words": "dal lentil toor arhar chana_dal moong_dal masoor",
+  "loop": false
+ },
+ "besan": {
+  "words": "besan gram_flour semolina suji sooji rava cornmeal",
+  "loop": false
+ },
+ "tea": {
+  "words": "tea chai chai_patti tea_leaf",
+  "loop": false
+ },
+ "coffee": {
+  "words": "coffee coffee_bean",
+  "loop": false
+ },
+ "salt": {
+  "words": "salt namak sea_salt",
+  "loop": false
+ },
+ "flour": {
+  "words": "flour atta maida wheat_flour all-purpose_flour",
+  "loop": false
+ },
+ "egg": {
+  "words": "egg anda yolk egg_white",
+  "loop": false
+ },
+ "butter": {
+  "words": "butter makhan margarine",
+  "loop": false
+ },
+ "bread": {
+  "words": "bread toast slice pav bun sandwich_bread",
+  "loop": false
+ },
+ "ghee": {
+  "words": "ghee clarified_butter desi_ghee",
+  "loop": false
+ },
+ "honey": {
+  "words": "honey shahad maple_syrup syrup",
+  "loop": false
+ },
+ "curd": {
+  "words": "curd dahi yogurt yoghurt greek_yogurt sour_cream mayonnaise",
+  "loop": false
+ },
+ "noodles": {
+  "words": "noodle chowmein ramen vermicelli hakka_noodle",
+  "loop": false
+ },
+ "chicken": {
+  "words": "chicken murgh drumstick chicken_leg chicken_thigh",
+  "loop": false
+ },
+ "fish": {
+  "words": "fish machli salmon fillet tuna",
+  "loop": false
+ },
+ "sausage": {
+  "words": "sausage hot_dog bratwurst",
+  "loop": false
+ },
+ "paneer": {
+  "words": "paneer cottage_cheese",
+  "loop": false
+ },
+ "tofu": {
+  "words": "tofu bean_curd",
+  "loop": false
+ },
+ "prawn": {
+  "words": "prawn shrimp jhinga",
+  "loop": false
+ },
+ "mutton": {
+  "words": "mutton lamb gosht beef goat_meat pork",
+  "loop": false
+ },
+ "mince": {
+  "words": "mince keema ground_beef minced_meat ground_meat",
+  "loop": false
+ },
+ "pasta": {
+  "words": "pasta penne macaroni rigatoni",
+  "loop": false
+ },
+ "cheese": {
+  "words": "cheese cheddar mozzarella parmesan grated_cheese",
+  "loop": false
+ },
+ "chocolate": {
+  "words": "chocolate dark_chocolate chocolate_chip",
+  "loop": false
+ },
+ "nuts": {
+  "words": "nut almond badam cashew kaju pistachio pista walnut akhrot dry_fruit",
+  "loop": false
+ },
+ "dryfruit": {
+  "words": "raisin kishmish date khajur apricot dried_fruit",
+  "loop": false
+ },
+ "ice": {
+  "words": "ice ice_cube baraf",
+  "loop": false
+ },
+ "spices": {
+  "words": "whole_spice khada_masala star_anise cinnamon dalchini cardamom elaichi clove laung bay_leaf tej_patta",
+  "loop": false
+ }
+}

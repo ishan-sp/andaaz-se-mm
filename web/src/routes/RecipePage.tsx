@@ -13,6 +13,7 @@ import type { PlayerControls } from "../components/Player";
 import { PanPicture } from "../components/Pan";
 import { deleteRecipe, fixtureEnabled, getRecipe, isSample, sampleRecipeId, startRecipe } from "../lib/api";
 import type { ProcessingStage, RecipeState } from "../lib/api";
+import { toneFor } from "../lib/pantry";
 import { shoppingList, showAmount, showTotal, sourceOf, timecode } from "../lib/story";
 import type { IngredientLine, Story } from "../lib/story";
 import { useStory } from "../lib/useStory";
@@ -87,6 +88,7 @@ function Recipe({ id, story, controls }: { id: string; story: Story; controls: S
   const [open, setOpen] = useState<{ id: string; from: number }>();
   const [asking, setAsking] = useState(false);
   const [said, setSaid] = useState("");
+  const say = (words: string) => { setSaid(words); setTimeout(() => setSaid(""), 2200); };
   const { change, saving } = controls;
   const { glance } = story;
   const film = story.films.short;
@@ -108,7 +110,7 @@ function Recipe({ id, story, controls }: { id: string; story: Story; controls: S
   const poster = film?.cuts.at(-1)?.start ?? story.steps.at(-1)?.start ?? 0;
 
   return (
-    <article className="screen recipe-page">
+    <article className="screen recipe-page" style={{ "--tone": toneFor(story) } as React.CSSProperties}>
       <Offline />
       <header className={`intro ${video ? "" : "no-video"}`}>
         {video && (
@@ -167,7 +169,7 @@ function Recipe({ id, story, controls }: { id: string; story: Story; controls: S
             return (
               <li key={line.key} data-pours>
                 <button type="button" onClick={(event) => setOpen({ id: unsure.id, from: event.currentTarget.getBoundingClientRect().top })}>
-                  <Bowl name={line.name} amount={all[0].amount} size={124} />
+                  <Bowl name={[line.preparation, line.name].filter(Boolean).join(" ")} amount={all[0].amount} size={150} />
                   <span className="ingredient-text">
                     <strong>{line.name}</strong>
                     {extra && <span className="quiet">{extra}</span>}
@@ -183,7 +185,7 @@ function Recipe({ id, story, controls }: { id: string; story: Story; controls: S
           })}
         </ul>
         {story.waiting.length > 0 && <p className="counter-note">Also on her counter: <strong>{story.waiting.map((w) => w.name).join(", ")}</strong>.
-          We never saw {story.waiting.length === 1 ? "it" : "them"} go in. {video && !story.read_only && <Link to={`/recipes/${id}/video`}>Add {story.waiting.length === 1 ? "it" : "them"}</Link>}</p>}
+          We never saw {story.waiting.length === 1 ? "it" : "them"} go in. {video && !story.read_only && <Link to={`/recipes/${id}/video`}>Did {story.waiting.length === 1 ? "it" : "they"}?</Link>}</p>}
         {story.tools.length > 0 && <p className="counter-note">You’ll use: {story.tools.join(", ")}.</p>}
         {story.steps.length > 0 && <div className="start-bar no-print"><span>Got everything?</span>
           <Link className="button primary large" viewTransition to={cook()}>Start cooking <Icon name="arrow" /></Link></div>}
@@ -194,12 +196,11 @@ function Recipe({ id, story, controls }: { id: string; story: Story; controls: S
       </section>
 
       <footer className="recipe-more no-print">
-        {video && <Link className="text-link" viewTransition to={`/recipes/${id}/video`}>See the full video and fix mistakes</Link>}
-        <button type="button" className="text-link" onClick={() => {
-          navigator.clipboard.writeText(shoppingList(story, scale)).then(() => setSaid("Copied."), () => setSaid("Couldn’t copy."));
-        }}>Copy the ingredients</button>
-        <button type="button" className="text-link" onClick={() => window.print()}>Print</button>
-        <span role="status">{said}</span>
+        {video && <Link viewTransition to={`/recipes/${id}/video`}><Icon name="film" /> Watch the uncut video</Link>}
+        <button type="button" onClick={() => {
+          navigator.clipboard.writeText(shoppingList(story, scale)).then(() => say("Copied"), () => say("Couldn’t copy"));
+        }}><Icon name={said === "Copied" ? "check" : "copy"} /> <span role="status">{said || "Copy ingredients"}</span></button>
+        <button type="button" onClick={() => window.print()}><Icon name="print" /> Print</button>
         {!fixtureEnabled && !isSample(id) && <DeleteRecording id={id} />}
       </footer>
 
@@ -347,7 +348,7 @@ function DeleteRecording({ id }: { id: string }) {
           </div>
           {deletion.error && <p role="alert">{deletion.error.message}</p>}
         </>
-      ) : <button className="button secondary" type="button" onClick={() => setConfirm(true)}>Delete recording</button>}
+      ) : <button className="button secondary" type="button" onClick={() => setConfirm(true)}><Icon name="trash" /> Delete recording</button>}
     </section>
   );
 }

@@ -6,9 +6,9 @@ import { PanPicture } from "../components/Pan";
 import { createRecipe, deleteRecipe, fixtureEnabled, liveConfigured, localApi, sampleRecipeId, startRecipe, uploadVideo } from "../lib/api";
 
 const languages = [
-  ["hi-IN", "Hindi"], ["en-IN", "English"], ["ta-IN", "Tamil"],
-  ["te-IN", "Telugu"], ["bn-IN", "Bengali"], ["mr-IN", "Marathi"],
-  ["gu-IN", "Gujarati"], ["kn-IN", "Kannada"], ["ml-IN", "Malayalam"], ["pa-IN", "Punjabi"],
+  ["hi-IN", "Hindi", "हिन्दी"], ["en-IN", "English", ""], ["ta-IN", "Tamil", "தமிழ்"], ["te-IN", "Telugu", "తెలుగు"],
+  ["bn-IN", "Bengali", "বাংলা"], ["mr-IN", "Marathi", "मराठी"], ["gu-IN", "Gujarati", "ગુજરાતી"], ["kn-IN", "Kannada", "ಕನ್ನಡ"],
+  ["ml-IN", "Malayalam", "മലയാളം"], ["pa-IN", "Punjabi", "ਪੰਜਾਬੀ"],
 ];
 const maxVideoBytes = 1_073_741_824;
 
@@ -84,9 +84,8 @@ export function NewRecording() {
   }
 
   return (
-    <section className="screen narrow">
+    <section className="screen new-recording">
       <h1>New recording</h1>
-      <p className="lede">Choose a cooking video and tell us which languages we’ll hear.</p>
       {fixtureEnabled || liveConfigured ? (
         <>
           {fixtureEnabled ? (
@@ -98,13 +97,7 @@ export function NewRecording() {
           )}
           <form className="recording-form" onSubmit={submit}>
             <fieldset className="recording-fields" disabled={Boolean(activity)}>
-            <label className="field">
-              <span>Recipe title</span>
-              <input
-                value={title} onChange={(event) => setTitle(event.target.value)}
-                placeholder="e.g. Dadi’s gajar ka halwa" maxLength={150} required
-              />
-            </label>
+            <div className="recording-video">
             <label className={`field drop ${preview ? "filled" : ""}`}>
               <span>Cooking video</span>
               {preview ? <video src={preview} muted playsInline autoPlay loop aria-hidden="true" /> : <PanPicture at={0} />}
@@ -119,22 +112,31 @@ export function NewRecording() {
             </label>
             <p id="video-help" className="hint">Up to 1 GB. Keep her hands and the pan in view.</p>
             {error && <p id="video-error" className="form-error" role="alert">{error}</p>}
+            </div>
+            <div className="recording-details">
+            <label className="field">
+              <span>Recipe title</span>
+              <input
+                value={title} onChange={(event) => setTitle(event.target.value)}
+                placeholder="e.g. Dadi’s gajar ka halwa" maxLength={150} required
+              />
+            </label>
             <fieldset>
               <legend>Languages in the video</legend>
               <p id="language-help" className="hint">Choose one to five languages.</p>
               <div className="language-list" aria-describedby="language-help">
-                {languages.map(([code, name]) => {
+                {languages.map(([code, name, own]) => {
                   const checked = selected.includes(code);
                   return (
                     <label className="check-option" key={code}>
                       <input
-                        type="checkbox" checked={checked} disabled={!checked && selected.length === 5}
+                        type="checkbox" aria-label={name} checked={checked} disabled={!checked && selected.length === 5}
                         onChange={(event) => {
                           if (event.target.checked) setSelected([...selected, code]);
                           else setSelected(selected.filter((language) => language !== code));
                         }}
                       />
-                      {name}
+                      <span>{name}{own && <span className="own-script" lang={code.slice(0, 2)} aria-hidden="true">{own}</span>}</span>
                     </label>
                   );
                 })}
@@ -147,9 +149,10 @@ export function NewRecording() {
             <button className="button primary" type="submit" disabled={!ready || Boolean(activity)}>
               {fixtureEnabled ? "Continue to sample recipe" : "Upload and make recipe"}
             </button>
-            </fieldset>
             {activity && <p role="status">{activity}</p>}
             {submitError && <p className="form-error" role="alert">{submitError}</p>}
+            </div>
+            </fieldset>
           </form>
         </>
       ) : (

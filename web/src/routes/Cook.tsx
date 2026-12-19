@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { Icon } from "../components/Icon";
-import { Moving } from "../components/Moving";
+import { Moving, prepare } from "../components/Moving";
 import { PanPicture } from "../components/Pan";
 import { PhotoCoach } from "../components/CookTools";
 import { fixtureEnabled, isSample, localApi } from "../lib/api";
-import { actionFor, flameFor, pictureFor } from "../lib/pantry";
+import { actionFor, flameFor, pictureOf, toneFor } from "../lib/pantry";
 import { amountOf, captionsAt, filmStep, lineAt, sourceOf, stepCuts, timecode } from "../lib/story";
 import type { Cut, Story, StoryStep } from "../lib/story";
 
@@ -63,6 +63,13 @@ export function Cook({ id, story, onExpired, onAsk }: { id: string; story: Story
   const scale = [0.5, 1, 2, 3, 4].find((x) => x === Number(params.get("size"))) ?? 1;
   const auto = params.get("auto") === "1";
   const step: StoryStep | undefined = story.steps[index];
+  const coming = story.steps[index + 1];
+  useEffect(() => { // so the next step moves at once
+    for (const a of coming?.additions ?? []) {
+      const addition = story.additions.find((x) => x.id === a);
+      if (addition) prepare(pictureOf(story, addition));
+    }
+  }, [coming, story]);
   const back = `/recipes/${id}${scale === 1 ? "" : `?size=${scale}`}`;
 
   useEffect(() => { if (moved.current) heading.current?.focus({ preventScroll: true }); }, [index]);
@@ -86,7 +93,7 @@ export function Cook({ id, story, onExpired, onAsk }: { id: string; story: Story
     setTimers((all) => [...all, { id: Date.now(), label, ends: Date.now() + seconds * 1000 }]);
 
   return (
-    <section className={`guide ${step && story.media.video ? "" : "no-video"}`} aria-label={`Cook ${story.title}`}>
+    <section className={`guide ${step && story.media.video ? "" : "no-video"}`} style={{ "--tone": toneFor(story) } as React.CSSProperties} aria-label={`Cook ${story.title}`}>
       <div className="guide-top">
         <Link className="round plain" to={back} aria-label="Back to recipe"><Icon name="close" /></Link>
         <div className="guide-progress">
@@ -147,8 +154,8 @@ function Step({ id, story, step, number, scale, auto, heading, onExpired, onTime
   const cut = clip.cuts.find((c) => c.start - 0.1 <= t && t <= c.end + 0.1);
   const flame = !going && cut && /\b(heat|flame|gas)\b/i.test(cut.caption) ? cut.caption : undefined;
   const first = additions[0];
-  const picture = going ? pictureFor(going.name, going.amount) : flame ? flameFor(flame)
-    : story.media.video || !first ? actionFor(story, step, t) : pictureFor(first.name, first.amount);
+  const picture = going ? pictureOf(story, going) : flame ? flameFor(flame)
+    : story.media.video || !first ? actionFor(story, step, t) : pictureOf(story, first);
   // The flame comes on once. If she never said how high, we say so instead of leaving it out.
   const cooks = (s: StoryStep) => s.heat !== null || /\b(heat|melt|fry|roast|saut|boil|simmer|cook|brown|temper)/i.test(s.text);
   const lights = story.steps.find(cooks) === step;
@@ -177,9 +184,9 @@ function Step({ id, story, step, number, scale, auto, heading, onExpired, onTime
         <div className="guide-scroll">
           <p className="step-counter tabular-nums">Step {number} of {count}</p>
           <h1 ref={heading} tabIndex={-1}>{text}</h1>
-          <div className={`guide-picture ${going ? "adding" : ""}`}>
-            <Moving key={going?.id ?? picture.src} picture={picture} size={210} />
-          </div>
+          {picture && <div className={`guide-picture ${going ? "adding" : ""}`}>
+            <Moving key={going?.id ?? picture.src} picture={picture} size={350} />
+          </div>}
           {additions.length > 0 && <ul className="goes-in" aria-label="What goes in">
             {additions.map((a) => (
               <li key={a.id} className={going?.id === a.id ? "now" : !going && t > a.end && story.media.video ? "in" : ""}>
@@ -242,6 +249,10 @@ function GuideVideo({ src, cuts, onTime, onEnd, onExpired, children }: {
   const retried = useRef(false);
   const [playing, setPlaying] = useState(false);
   const [problem, setProblem] = useState("");
+  const [muted, setMuted] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const frame = useRef<HTMLDivElement>(null);
+  const fill = useRef<HTMLDivElement>(null);
   const done = useRef(false);
   const tell = useRef({ onTime, onEnd });
   tell.current = { onTime, onEnd };
@@ -258,6 +269,24 @@ function GuideVideo({ src, cuts, onTime, onEnd, onExpired, children }: {
     });
   };
 
+  // One line for the whole step, though it is made of several cuts.
+  const length = cuts.reduce((sum, c) => sum + c.end - c.start, 0);
+  const show = (t: number) => {
+    const before = cuts.slice(0, place.current).reduce((sum, c) => sum + c.end - c.start, 0);
+    const c = cuts[place.current];
+    if (fill.current) fill.current.style.transform = `scaleX(${Math.min(1, (before + Math.min(Math.max(t - c.start, 0), c.end - c.start)) / length)})`;
+  };
+  function jump(share: number) {
+    let left = Math.min(Math.max(share, 0), 0.99) * length;
+    const n = cuts.findIndex((c) => (left -= c.end - c.start) < 0);
+    place.current = Math.max(n, 0);
+    done.current = false;
+    const c = cuts[place.current];
+    video.current!.currentTime = c.end + left;
+    show(c.end + left);
+    void video.current!.play().catch(() => {});
+  }
+
   useEffect(() => {
     if (!playing) return;
     let frame = 0;
@@ -266,6 +295,7 @@ function GuideVideo({ src, cuts, onTime, onEnd, onExpired, children }: {
       if (element && !element.seeking) {
         at.current = element.currentTime;
         tell.current.onTime(element.currentTime);
+        show(element.currentTime);
         const next = element.ended ? undefined : filmStep(cuts, place.current, element.currentTime);
         if (!next) {
           done.current = true;
@@ -285,7 +315,7 @@ function GuideVideo({ src, cuts, onTime, onEnd, onExpired, children }: {
   }, [playing, cuts]);
 
   return (
-    <div className="guide-video">
+    <div className="guide-video" ref={frame}>
       <video ref={video} src={src} playsInline preload="auto" aria-label="Her cooking, this step"
         onClick={() => video.current?.paused ? play() : video.current?.pause()}
         onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
@@ -298,6 +328,20 @@ function GuideVideo({ src, cuts, onTime, onEnd, onExpired, children }: {
       {!playing && !done.current && !problem && <button type="button" className="big-play" aria-label="Play this step" onClick={play}><Icon name="play" size={30} /></button>}
       {problem && <p className="stage-note" role="alert">{problem}</p>}
       {children}
+      <div className={`bar ${playing ? "" : "resting"}`}>
+        <button type="button" className="bar-button" aria-label={playing ? "Pause" : "Play"} onClick={() => playing ? video.current?.pause() : play()}><Icon name={playing ? "pause" : "play"} size={22} /></button>
+        <div className="bar-line" role="presentation" onPointerDown={(event) => {
+          const box = event.currentTarget.getBoundingClientRect();
+          jump((event.clientX - box.left) / box.width);
+        }}><div>{cuts.slice(0, -1).map((c, n) => <i key={c.start} style={{ left: `${100 * cuts.slice(0, n + 1).reduce((sum, x) => sum + x.end - x.start, 0) / length}%` }} />)}<b ref={fill} /></div></div>
+        <button type="button" className="bar-button tabular-nums" aria-label={`Speed ${speed}`} onClick={() => {
+          const next = speed === 1 ? 0.5 : speed === 0.5 ? 1.5 : 1;
+          setSpeed(next);
+          video.current!.playbackRate = next;
+        }}>{speed}×</button>
+        <button type="button" className="bar-button" aria-label={muted ? "Turn sound on" : "Turn sound off"} onClick={() => { video.current!.muted = !muted; setMuted(!muted); }}><Icon name={muted ? "mute" : "sound"} /></button>
+        <button type="button" className="bar-button" aria-label="Full screen" onClick={() => void (document.fullscreenElement ? document.exitFullscreen() : frame.current?.requestFullscreen?.())}><Icon name="expand" /></button>
+      </div>
     </div>
   );
 }

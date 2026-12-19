@@ -1,8 +1,7 @@
-"""Turn the rendered frames into the small files the website serves.
+"""Turn the start page's pan and the sample video into the small files the website serves.
 
-python art/pack.py RENDERS public      (RENDERS holds pan/, katori/, action/ and film/; parts that are missing are skipped)
+python art/pack.py RENDERS public      (RENDERS holds pan/ and film/; parts that are missing are skipped)
 """
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -14,7 +13,6 @@ from PIL import Image
 
 FPS = 12
 LENGTH = 120  # seconds, the same as the sample recipe
-SIDE = 180  # of one bowl
 
 
 def save(picture: Image.Image, to: Path, quality: int) -> None:
@@ -42,28 +40,6 @@ def pan(source: Path, out: Path) -> None:
         list(pool.map(one, sorted(source.glob("[0-9]*.png"))))
 
 
-def strips(source: Path, out: Path, side: int = SIDE) -> None:
-    def one(folder: Path) -> None:
-        frames = sorted(folder.glob("*.png"))
-        if len(frames) != 25:
-            return
-        small = [lifted(f).resize((side, side), Image.LANCZOS) for f in frames]
-        strip = Image.new("RGBA", (side * 25, side))
-        for n, frame in enumerate(small):
-            strip.paste(frame, (side * n, 0))
-        save(strip, out / f"{folder.name}-pour.webp", 45)
-        save(small[-1], out / f"{folder.name}.webp", 80)
-
-    with ThreadPoolExecutor(6) as pool:
-        list(pool.map(one, (f for f in source.iterdir() if f.is_dir())))
-
-
-def actions(source: Path, out: Path) -> None:
-    strips(source, out, 240)
-    if (source / "packet.json").exists():  # where the label is in every picture
-        shutil.copy(source / "packet.json", out.parents[1] / "src/lib/packet.json")
-
-
 def film(source: Path, out: Path, ffmpeg: str) -> None:
     """Frames were only rendered where something moves. Each one is held until the next."""
     frames = sorted(source.glob("[0-9]*.png"))
@@ -85,6 +61,6 @@ def film(source: Path, out: Path, ffmpeg: str) -> None:
 
 if __name__ == "__main__":
     renders, public = Path(sys.argv[1]), Path(sys.argv[2])
-    for make, name, *more in ((pan, "pan"), (strips, "katori"), (actions, "action"), (film, "film", sys.argv[3] if len(sys.argv) > 3 else "ffmpeg")):
+    for make, name, *more in ((pan, "pan"), (film, "film", sys.argv[3] if len(sys.argv) > 3 else "ffmpeg")):
         if (renders / name).is_dir():
-            make(renders / name, public / {"katori": "food", "action": "act"}.get(name, ""), *more)
+            make(renders / name, public, *more)

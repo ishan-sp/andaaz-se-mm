@@ -12,16 +12,13 @@ export function PanPicture({ at, className = "" }: { at: number; className?: str
 }
 
 /**
- * Cooks by itself up to picture `to`, then waits. A smaller `to` starts again from the empty pan. The first picture
- * shows at once; the others load spread out at first, so it can move early.
+ * Cooks the whole dish by itself, rests on the finished pan, then starts again. The first picture shows at once; the
+ * others load spread out at first, so it can move early.
  */
-export function PanPlay({ to }: { to: number }) {
+export function PanPlay() {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const goal = useRef(to);
-  const wake = useRef(() => {});
   const [ready, setReady] = useState(false);
 
-  useEffect(() => { goal.current = to; wake.current(); }, [to]);
   useEffect(() => {
     const target = canvas.current!;
     const pen = target.getContext("2d")!;
@@ -30,7 +27,8 @@ export function PanPlay({ to }: { to: number }) {
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const pictures = new Map<number, HTMLImageElement>();
     let gone = false;
-    let shown = 0;
+    let shown = calm ? last : 0;
+    let rested = 0;
     let drawn = "";
     let frame = 0;
     let before = 0;
@@ -47,22 +45,23 @@ export function PanPlay({ to }: { to: number }) {
       if (gone) return;
       const passed = Math.min((now - (before || now)) / 1000, 0.1);
       before = now;
-      if (calm) shown = goal.current;
-      else if (goal.current < shown) shown = 0;
-      else shown = Math.min(shown + passed * 17, goal.current);
+      if (!calm && pictures.size > 12) {
+        if (shown < last) shown = Math.min(shown + passed * 13, last);
+        else if ((rested += passed) > 4) [shown, rested] = [0, 0];
+      }
       const picture = nearest(Math.round(shown / step) * step);
       if (picture && picture.src !== drawn) {
         drawn = picture.src;
         pen.clearRect(0, 0, target.width, target.height);
         pen.drawImage(picture, 0, 0, target.width, target.height);
       }
-      if (shown < goal.current) frame = requestAnimationFrame(tick);
-      else before = 0;
+      if (!calm) frame = requestAnimationFrame(tick);
     };
-    wake.current = () => { frame ||= requestAnimationFrame(tick); };
+    const wake = () => { frame ||= requestAnimationFrame(tick); };
 
     const order: number[] = [];
-    for (const gap of [16, 8, 4, 2, 1]) {
+    if (calm) order.push(last);
+    else for (const gap of [16, 8, 4, 2, 1]) {
       for (let n = 0; n <= last; n += gap) if (n % step === 0 && !order.includes(n)) order.push(n);
     }
     const fetchNext = async () => {
@@ -70,11 +69,11 @@ export function PanPlay({ to }: { to: number }) {
         const n = order.shift()!;
         const picture = new Image();
         picture.src = file(n, phone);
-        await picture.decode().then(() => { pictures.set(n, picture); drawn = ""; wake.current(); if (n === 0) setReady(true); }, () => {});
+        await picture.decode().then(() => { pictures.set(n, picture); drawn = ""; wake(); if (n === 0 || calm) setReady(true); }, () => {});
       }
     };
     void Promise.all(Array.from({ length: 6 }, fetchNext));
-    return () => { gone = true; cancelAnimationFrame(frame); wake.current = () => {}; };
+    return () => { gone = true; cancelAnimationFrame(frame); };
   }, []);
 
   return <canvas ref={canvas} className={`pan-canvas ${ready ? "ready" : ""}`} aria-hidden="true" />;

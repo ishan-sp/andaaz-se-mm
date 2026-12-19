@@ -13,7 +13,9 @@
 ## Rules
 
 - **Motion explains something.** An animation shows the ingredient going in or the action being done at that moment. All of it stops under reduced motion.
-- **Any dish.** Ingredients have rendered pictures. One we have no picture for pours out of a packet with its name printed on it. Actions are the flame, stirring, tossing and the lid.
+- **Any dish.** 151 rendered animations: whole and chopped food, pantry goods and kitchen actions. An ingredient we have no picture for pours out of a packet with its name printed on it. An action shows only when the words of the step and the food in the pan fit it; otherwise nothing does.
+- **The colour comes from the dish.** Recipe cards and pages take their accent from it (`toneFor`).
+- **The start page.** The pan cooks on its own loop, apart from the panels. Behind it is a jaali whose stars open near the pointer (`components/Jaali.tsx`)
 - **Never skip the flame.** The short film keeps every change of heat. If she never said how high, the first cooking step says so.
 - **Say where it came from.** Said, estimated and missing are always told apart. A usual amount is offered as a suggestion, never as hers.
 - **Corrections stay out of the way**, but every amount can be tapped.

@@ -1,0 +1,584 @@
+{
+ "produce": {
+  "apple": {
+   "words": "apple seb",
+   "loop": false
+  },
+  "avocado": {
+   "words": "avocado makhanphal",
+   "loop": false
+  },
+  "banana": {
+   "words": "banana kela",
+   "loop": false
+  },
+  "beetroot": {
+   "words": "beetroot beet chukandar",
+   "loop": false
+  },
+  "bell-pepper": {
+   "words": "bell_pepper capsicum shimla_mirch",
+   "loop": false
+  },
+  "brinjal": {
+   "words": "brinjal eggplant aubergine baingan",
+   "loop": false
+  },
+  "broccoli": {
+   "words": "broccoli hari_gobi",
+   "loop": false
+  },
+  "cabbage": {
+   "words": "cabbage patta_gobi patta_gobhi band_gobi",
+   "loop": false
+  },
+  "cauliflower": {
+   "words": "cauliflower gobi gobhi phool_gobi",
+   "loop": false
+  },
+  "coconut-half": {
+   "words": "coconut_half coconut nariyal",
+   "loop": false
+  },
+  "coriander-bunch": {
+   "words": "coriander_bunch coriander_leaf cilantro hara_dhania kothmir",
+   "loop": false
+  },
+  "corn-cob": {
+   "words": "corn_cob corn sweetcorn sweet_corn maize bhutta makai makka",
+   "loop": false
+  },
+  "cucumber": {
+   "words": "cucumber kheera kakdi",
+   "loop": false
+  },
+  "garlic": {
+   "words": "garlic lehsun lahsun garlic_clove",
+   "loop": false
+  },
+  "grapes": {
+   "words": "grape angoor angur",
+   "loop": false
+  },
+  "green-chillies": {
+   "words": "green_chilli green_chili green_chilly hari_mirch",
+   "loop": false
+  },
+  "lemon": {
+   "words": "lemon lime nimbu nimboo",
+   "loop": false
+  },
+  "mango": {
+   "words": "mango aam",
+   "loop": false
+  },
+  "mushrooms": {
+   "words": "mushroom khumbi khumb",
+   "loop": false
+  },
+  "okra": {
+   "words": "okra bhindi ladyfinger ladies_finger lady_finger",
+   "loop": false
+  },
+  "onion": {
+   "words": "onion pyaz pyaaz kanda",
+   "loop": false
+  },
+  "orange": {
+   "words": "orange santra narangi",
+   "loop": false
+  },
+  "pea-pods": {
+   "words": "pea_pod pea green_pea matar mutter",
+   "loop": false
+  },
+  "pineapple": {
+   "words": "pineapple ananas",
+   "loop": false
+  },
+  "pomegranate": {
+   "words": "pomegranate anar",
+   "loop": false
+  },
+  "potato": {
+   "words": "potato aloo aalu batata",
+   "loop": false
+  },
+  "pumpkin": {
+   "words": "pumpkin kaddu",
+   "loop": false
+  },
+  "radish": {
+   "words": "radish mooli muli",
+   "loop": false
+  },
+  "spring-onion": {
+   "words": "spring_onion scallion green_onion hara_pyaz",
+   "loop": false
+  },
+  "strawberry": {
+   "words": "strawberry",
+   "loop": false
+  },
+  "sweet-potato": {
+   "words": "sweet_potato shakarkandi shakarkand",
+   "loop": false
+  },
+  "tomato": {
+   "words": "tomato tamatar",
+   "loop": false
+  },
+  "whole-carrot": {
+   "words": "whole_carrot carrot gajar",
+   "loop": false
+  },
+  "whole-ginger": {
+   "words": "whole_ginger ginger adrak",
+   "loop": false
+  }
+ },
+ "katori": {
+  "cut-almond": {
+   "words": "almond badam walnut akhrot nut dry_fruit"
+  },
+  "cut-besan": {
+   "words": "besan gram_flour semolina suji sooji rava"
+  },
+  "cut-capsicum": {
+   "words": "capsicum bell_pepper shimla_mirch shimla"
+  },
+  "cut-cardamom": {
+   "words": "cardamom elaichi"
+  },
+  "cut-carrot": {
+   "words": "carrot gajar radish mooli beetroot"
+  },
+  "cut-cashew": {
+   "words": "cashew kaju peanut moongphali"
+  },
+  "cut-chickpea": {
+   "words": "chickpea chana chole rajma bean"
+  },
+  "cut-chilli": {
+   "words": "chilli_powder chili_powder red_chilli red_chili lal_mirch paprika"
+  },
+  "cut-cinnamon": {
+   "words": "cinnamon dalchini bay tejpatta"
+  },
+  "cut-clove": {
+   "words": "clove laung"
+  },
+  "cut-coconut": {
+   "words": "coconut nariyal"
+  },
+  "cut-corn": {
+   "words": "corn makai bhutta"
+  },
+  "cut-dal": {
+   "words": "dal daal lentil moong toor arhar urad masoor"
+  },
+  "cut-ginger": {
+   "words": "ginger adrak garlic lahsun lehsun paste"
+  },
+  "cut-gravy": {
+   "words": "gravy puree tomato_puree tomato_paste sauce ketchup"
+  },
+  "cut-green-chilli": {
+   "words": "chilli chili mirch green_chilli green_chili"
+  },
+  "cut-herbs": {
+   "words": "coriander dhania mint pudina curry methi fenugreek herb leaf leaves tulsi"
+  },
+  "cut-jaggery": {
+   "words": "jaggery gud gur"
+  },
+  "cut-khoya": {
+   "words": "khoya mawa khoa crumb chhena"
+  },
+  "cut-lemon-juice": {
+   "words": "lemon nimbu lime vinegar sirka"
+  },
+  "cut-masala": {
+   "words": "masala garam coriander_powder dhania_powder cumin_powder jeera_powder cardamom_powder spice amchur"
+  },
+  "cut-mushroom": {
+   "words": "mushroom khumb"
+  },
+  "cut-mustard": {
+   "words": "mustard rai sarson kalonji nigella pepper kalimirch"
+  },
+  "cut-onion": {
+   "words": "onion pyaz pyaaz shallot"
+  },
+  "cut-pea": {
+   "words": "pea peas matar"
+  },
+  "cut-pieces": {
+   "words": ""
+  },
+  "cut-pistachio": {
+   "words": "pistachio pista"
+  },
+  "cut-potato": {
+   "words": "potato aloo cauliflower gobi pumpkin"
+  },
+  "cut-raisin": {
+   "words": "raisin kishmish date khajur tamarind imli"
+  },
+  "cut-rose-water": {
+   "words": "rose rose_water gulab kewra"
+  },
+  "cut-saffron": {
+   "words": "saffron kesar"
+  },
+  "cut-seeds": {
+   "words": "cumin jeera zeera fennel saunf ajwain carom seed sesame til"
+  },
+  "cut-spinach": {
+   "words": "spinach palak saag cabbage lettuce"
+  },
+  "cut-tomato": {
+   "words": "tomato tamatar"
+  },
+  "cut-turmeric": {
+   "words": "turmeric haldi hing asafoetida"
+  }
+ },
+ "larder": {
+  "besan": {
+   "words": "besan gram_flour semolina suji sooji rava cornmeal",
+   "loop": false
+  },
+  "bread": {
+   "words": "bread toast slice pav bun sandwich_bread",
+   "loop": false
+  },
+  "butter": {
+   "words": "butter makhan margarine",
+   "loop": false
+  },
+  "cheese": {
+   "words": "cheese cheddar mozzarella parmesan grated_cheese",
+   "loop": false
+  },
+  "chicken": {
+   "words": "chicken murgh drumstick chicken_leg chicken_thigh",
+   "loop": false
+  },
+  "chocolate": {
+   "words": "chocolate dark_chocolate chocolate_chip",
+   "loop": false
+  },
+  "coffee": {
+   "words": "coffee coffee_bean",
+   "loop": false
+  },
+  "cream": {
+   "words": "cream malai fresh_cream heavy_cream coconut_milk",
+   "loop": false
+  },
+  "curd": {
+   "words": "curd dahi yogurt yoghurt greek_yogurt sour_cream mayonnaise",
+   "loop": false
+  },
+  "dal": {
+   "words": "dal lentil toor arhar chana_dal moong_dal masoor",
+   "loop": false
+  },
+  "dryfruit": {
+   "words": "raisin kishmish date khajur apricot dried_fruit",
+   "loop": false
+  },
+  "egg": {
+   "words": "egg anda yolk egg_white",
+   "loop": false
+  },
+  "fish": {
+   "words": "fish machli salmon fillet tuna",
+   "loop": false
+  },
+  "flour": {
+   "words": "flour atta maida wheat_flour all-purpose_flour",
+   "loop": false
+  },
+  "ghee": {
+   "words": "ghee clarified_butter desi_ghee",
+   "loop": false
+  },
+  "honey": {
+   "words": "honey shahad maple_syrup syrup",
+   "loop": false
+  },
+  "ice": {
+   "words": "ice ice_cube baraf",
+   "loop": false
+  },
+  "masala-dabba": {
+   "words": "spice masala mixed_spice masala_dabba spice_box",
+   "loop": false
+  },
+  "milk": {
+   "words": "milk doodh buttermilk chaas",
+   "loop": false
+  },
+  "mince": {
+   "words": "mince keema ground_beef minced_meat ground_meat",
+   "loop": false
+  },
+  "mutton": {
+   "words": "mutton lamb gosht beef goat_meat pork",
+   "loop": false
+  },
+  "noodles": {
+   "words": "noodle chowmein ramen vermicelli hakka_noodle",
+   "loop": false
+  },
+  "nuts": {
+   "words": "nut almond badam cashew kaju pistachio pista walnut akhrot dry_fruit",
+   "loop": false
+  },
+  "oil": {
+   "words": "oil tel olive_oil mustard_oil vegetable_oil sunflower_oil",
+   "loop": false
+  },
+  "packet-any": {
+   "words": "packet mix chickpea chana chole makhana soya_chunk corn_kernel",
+   "loop": false,
+   "label": true
+  },
+  "packet-brown": {
+   "words": "garam_masala cumin_powder jeera_powder coriander_powder dhania_powder cinnamon_powder cocoa cocoa_powder nutmeg jaiphal chaat_masala chole_masala amchur brown_sugar pepper_powder",
+   "loop": false,
+   "label": true
+  },
+  "packet-red": {
+   "words": "chilli_powder chili_powder red_chilli lal_mirch mirch_powder kashmiri_mirch paprika cayenne sumac",
+   "loop": false,
+   "label": true
+  },
+  "packet-white": {
+   "words": "sugar salt baking_soda baking_powder cornflour cornstarch icing_sugar powdered_sugar milk_powder coconut_powder garlic_powder onion_powder",
+   "loop": false,
+   "label": true
+  },
+  "packet-yellow": {
+   "words": "turmeric haldi turmeric_powder haldi_powder curry_powder custard_powder mustard_powder besan gram_flour",
+   "loop": false,
+   "label": true
+  },
+  "paneer": {
+   "words": "paneer cottage_cheese",
+   "loop": false
+  },
+  "pasta": {
+   "words": "pasta penne macaroni rigatoni",
+   "loop": false
+  },
+  "prawn": {
+   "words": "prawn shrimp jhinga",
+   "loop": false
+  },
+  "puree": {
+   "words": "tomato_puree tomato_sauce ketchup passata marinara",
+   "loop": false
+  },
+  "rice": {
+   "words": "rice chawal basmati",
+   "loop": false
+  },
+  "salt": {
+   "words": "salt namak sea_salt",
+   "loop": false
+  },
+  "sauce": {
+   "words": "soy_sauce vinegar sirka worcestershire_sauce fish_sauce vanilla_extract",
+   "loop": false
+  },
+  "sausage": {
+   "words": "sausage hot_dog bratwurst",
+   "loop": false
+  },
+  "spices": {
+   "words": "whole_spice khada_masala star_anise cinnamon dalchini cardamom elaichi clove laung bay_leaf tej_patta",
+   "loop": false
+  },
+  "spoon-brown": {
+   "words": "garam_masala cumin_powder jeera_powder coriander_powder dhania_powder cinnamon_powder cocoa nutmeg chaat_masala amchur",
+   "loop": false
+  },
+  "spoon-red": {
+   "words": "chilli_powder chili_powder red_chilli lal_mirch paprika cayenne",
+   "loop": false
+  },
+  "spoon-white": {
+   "words": "sugar salt baking_soda baking_powder cornflour cornstarch icing_sugar",
+   "loop": false
+  },
+  "spoon-yellow": {
+   "words": "turmeric haldi curry_powder mustard_powder",
+   "loop": false
+  },
+  "stock": {
+   "words": "stock broth yakhni chicken_stock vegetable_stock",
+   "loop": false
+  },
+  "sugar": {
+   "words": "sugar cheeni shakkar caster_sugar",
+   "loop": false
+  },
+  "tea": {
+   "words": "tea chai chai_patti tea_leaf",
+   "loop": false
+  },
+  "tofu": {
+   "words": "tofu bean_curd",
+   "loop": false
+  },
+  "water": {
+   "words": "water pani",
+   "loop": false
+  }
+ },
+ "kitchen": {
+  "boil": {
+   "words": "boil|bring to a boil|bring it to a boil|boil water|blanch|parboil",
+   "loop": true
+  },
+  "chop": {
+   "words": "chop|slice|dice|julienne|finely chop",
+   "loop": false
+  },
+  "deep-fry": {
+   "words": "deep fry|fry until crisp|fry the samosa|fry the puri|fry the pakora",
+   "loop": true
+  },
+  "dosa": {
+   "words": "spread the batter|make the dosa|cook the dosa|pour the batter on the tawa",
+   "loop": false
+  },
+  "flame-high": {
+   "words": "",
+   "loop": true
+  },
+  "flame-low": {
+   "words": "",
+   "loop": true
+  },
+  "flame-medium": {
+   "words": "",
+   "loop": true
+  },
+  "flip": {
+   "words": "flip|turn over|turn it over|turn them over|other side|both sides",
+   "loop": false
+  },
+  "fry-onions": {
+   "words": "fry the onion|brown the onion|saute the onion|caramelise|caramelize|onion until golden|onions until golden|onion until translucent|onions until translucent",
+   "loop": true
+  },
+  "grate": {
+   "words": "grate",
+   "loop": false
+  },
+  "grind": {
+   "words": "crush|pound|in a mortar|coarsely grind|grind the spices",
+   "loop": true
+  },
+  "kettle-chai": {
+   "words": "pour the tea|pour the chai|pour into cups|strain the tea",
+   "loop": false
+  },
+  "knead": {
+   "words": "knead|make a dough|make the dough",
+   "loop": true
+  },
+  "lid": {
+   "words": "cover|put the lid|put a lid|lid on",
+   "loop": false
+  },
+  "marinate": {
+   "words": "marinate|coat the pieces|coat the chicken|rub the spices",
+   "loop": false
+  },
+  "microwave": {
+   "words": "microwave|in the microwave",
+   "loop": true
+  },
+  "mixer-grinder": {
+   "words": "blend|puree|grind to a paste|grind it to a paste|in a blender|in the blender|in a mixer|in the mixer|food processor",
+   "loop": true
+  },
+  "oven": {
+   "words": "bake|in the oven|preheat the oven|broil|air fry",
+   "loop": false
+  },
+  "pressure-cooker": {
+   "words": "pressure cook|pressure cooker|whistle|whistles|instant pot",
+   "loop": true
+  },
+  "rest": {
+   "words": "rest|set aside|let it rest|keep aside|soak|chill|refrigerate|let it cool|leave overnight",
+   "loop": true
+  },
+  "roll": {
+   "words": "roll out|roll the dough|roll it out|rolling pin",
+   "loop": false
+  },
+  "roti": {
+   "words": "cook the roti|cook the chapati|puff up|cook on the tawa|cook the naan",
+   "loop": false
+  },
+  "serve": {
+   "words": "serve|garnish",
+   "loop": false
+  },
+  "simmer": {
+   "words": "simmer|let it bubble|let it simmer|cook on dum",
+   "loop": true
+  },
+  "stir-carrot": {
+   "words": "",
+   "loop": true
+  },
+  "stir-curry": {
+   "words": "",
+   "loop": true
+  },
+  "stir-dry": {
+   "words": "",
+   "loop": true
+  },
+  "stir-green": {
+   "words": "",
+   "loop": true
+  },
+  "stir-rice": {
+   "words": "",
+   "loop": true
+  },
+  "stir-white": {
+   "words": "",
+   "loop": true
+  },
+  "strain": {
+   "words": "strain|drain|sieve|sift|rinse|wash the rice|wash the dal",
+   "loop": true
+  },
+  "temper": {
+   "words": "temper|make the tadka|make a tadka|splutter|crackle|bloom the spices",
+   "loop": true
+  },
+  "toaster": {
+   "words": "toast the bread|toast the slices|in the toaster",
+   "loop": false
+  },
+  "toss": {
+   "words": "toss|shake the pan",
+   "loop": false
+  },
+  "whisk": {
+   "words": "whisk|beat|whip|until smooth|no lumps",
+   "loop": true
+  }
+ }
+}

@@ -6,21 +6,29 @@ Everything that looks cooked on the site was modelled in code and rendered in Bl
 |---|---|
 | `kit.py` | Shared parts: hammered brass, bowls, falling and heaped pieces, pouring liquids, lights |
 | `halwa.py` | `pan`: the 120 pictures the start page plays. `film`: the sample recipe's two-minute video |
-| `katori.py` | One brass bowl for each ingredient, 25 pictures each |
-| `action.py` | Packets and spoons that pour, the flame, stirring, tossing and the lid. Also `packet.json`, where the blank label is in every picture, so the page can print any name on it |
-| `pack.py` | Shrinks the renders into `web/public/`. Shadows are removed here and drawn by the page, so they suit any background |
+| `katori.py` | 35 chopped foods, spices, nuts and grains, each falling into a brass bowl |
+| `produce.py` | 34 whole vegetables and fruit that bounce onto a brass thali |
+| `larder.py` | 47 things from a shelf: milk, eggs, bread, oil, packets and spoons that pour. Also `packet.json`, where the blank label is in every picture, so the page can print any name on it |
+| `kitchen.py` | 35 actions: flames, stirring, dosa, microwave, oven, mixer, pressure cooker and so on |
+| `names-*.json` | The words that find each picture |
+| `pack.py` | Shrinks `pan` and `film` into `web/public/` |
+| `gather.py` | Packs the other four into `web/public/pics`, and writes `src/lib/pictures.json` |
 
-To render again (about an hour on an RTX 4060), from `web/`:
+Every small animation is 36 pictures on one sheet, loaded only when it is needed. Playing it means copying a square, so it runs the same on a weak laptop.
+
+To render again (a few hours on an RTX 4060), from `web/`:
 
 ```bash
 blender -b -P art/halwa.py -- pan  RENDERS/pan  studio.hdr wooden_spoon.gltf
 blender -b -P art/halwa.py -- film RENDERS/film studio.hdr wooden_spoon.gltf
-blender -b -P art/katori.py -- RENDERS/katori studio.hdr          # add names to render only those
-blender -b -P art/action.py -- RENDERS/action studio.hdr wooden_spoon.gltf
+for set in katori produce larder kitchen; do                      # add names at the end to render only those
+  blender -b -P art/$set.py -- RENDERS/$set studio.hdr wooden_spoon.gltf
+done
 python art/pack.py RENDERS public                                  # needs Pillow, NumPy and ffmpeg
+python art/gather.py RENDERS
 ```
 
-Finished frames are skipped, so a render can be stopped and started. To add an ingredient, add it to `katori.py` and to
-`src/lib/pantry.ts`.
+Finished frames are skipped, so a render can be stopped and started. To add something, add it to one of the four scripts and
+its words to the matching `names-*.json`.
 
 From [Poly Haven](https://polyhaven.com), both CC0: the light (`brown_photostudio_02`, 1k HDR) and the `wooden_spoon` model.

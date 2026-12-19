@@ -101,9 +101,9 @@ test("the sample shows evidence and search, and a change stays in the tab", asyn
   await expect(page.getByText("The video stops before the dish is done.")).toBeVisible();
   await expect(page.locator(".found .estimated")).toContainText("carrot");
   await expect(page.locator(".found .missing")).toContainText("sugar");
-  await page.getByRole("link", { name: "See the full video and fix mistakes" }).click();
+  await page.getByRole("link", { name: "Watch the uncut video" }).click();
   await page.getByRole("searchbox").fill("doodh");
-  await expect(page.locator(".line:not(.dim)")).toHaveCount(1);
+  await expect(page.locator(".moment:not(.dim)")).toHaveCount(2);
   await page.getByRole("button", { name: "2 tbsp ghee" }).press("Enter");
   const sheet = page.getByRole("dialog", { name: "ghee" });
   await expect(sheet).toContainText("do chammach ghee");
@@ -131,7 +131,7 @@ test("dragging puts a missed ingredient into the recipe and moves one that is in
   await drag(page.getByRole("button", { name: "Add khoya to the recipe" }), 0.62, 1);
   await expect(page.getByText("It went in here")).toBeVisible();
   await page.mouse.up();
-  await expect(page.locator(".line h3", { hasText: "khoya" })).toBeVisible();
+  await expect(page.locator(".moment strong", { hasText: "khoya" })).toBeVisible();
 
   const carrot = page.getByRole("button", { name: /carrot goes in at/ });
   const before = await carrot.getAttribute("aria-label");
@@ -146,10 +146,10 @@ test("the start page moves through its panels by itself, and stands still when m
   await page.goto("/");
   await expect(page.locator(".pan-canvas.ready")).toBeVisible();
   const panel = page.locator(".panel");
-  await expect(panel).toContainText("Film Dadi cooking.");
-  await expect(panel).toContainText("Thoda sa", { timeout: 8000 });
-  await page.getByRole("button", { name: "Cook beside her, step by step." }).click();
-  await expect(panel).toContainText("Cook beside her");
+  await expect(panel).toContainText("Film her cooking.");
+  await expect(panel).toContainText("3–4 cups", { timeout: 9000 });
+  await page.getByRole("button", { name: "Then cook right beside her." }).click();
+  await expect(panel).toContainText("right beside her");
   await expect(page.getByRole("button", { name: "Play the panels" })).toBeVisible(); // choosing one stops the rest
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.reload();

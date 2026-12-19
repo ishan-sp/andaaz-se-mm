@@ -16,6 +16,7 @@ import { Measures } from "./routes/Measures";
 import { fixtureEnabled, hasSession, isSample, liveConfigured, localApi, watchSession } from "./lib/api";
 
 const LiveAuth = lazy(() => import("./components/LiveAuth"));
+const Account = lazy(() => import("./components/Account"));
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
@@ -76,6 +77,7 @@ function App() {
             {!fixtureEnabled && liveConfigured && (!signIn || signedIn) && <NavLink className="nav-link" to="/recipes" end>My recipes</NavLink>}
             {signIn && !signedIn && <Link className="nav-link" to="/recipes">Sign in</Link>}
             <NavLink className="nav-link strong" to="/new">Upload a video</NavLink>
+            {signIn && signedIn && <Suspense fallback={<span className="account" />}><Account /></Suspense>}
           </nav>
         </div>
       </header>
@@ -97,7 +99,7 @@ function App() {
           } />
         </Routes>
       </main>
-      <footer className="site-footer"><div className="jaali" aria-hidden="true" />
+      <footer className="site-footer">
         <div className="page"><span lang="hi" className="deva">अंदाज़ से</span><span>By feel, by eye, by heart.</span></div></footer>
     </>
   );

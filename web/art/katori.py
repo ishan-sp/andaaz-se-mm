@@ -1,6 +1,6 @@
-"""One small brass katori per ingredient, filling up. 25 frames each: the last frame is also its still picture.
+"""One small brass katori per ingredient, filling up. 36 frames each: the last frame is also its still picture.
 
-blender -b -P katori.py -- OUT HDR [name ...]
+blender -b -P katori.py -- OUT HDR SPOON [name ...]
 
 To add an ingredient, add a line to THINGS and its other names to web/src/lib/pantry.ts.
 """
@@ -12,8 +12,8 @@ import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 import kit  # noqa: E402
 
-out, hdr, *wanted = sys.argv[sys.argv.index("--") + 1:]
-FRAMES, FPS = 25, 20
+out, hdr, _, *wanted = sys.argv[sys.argv.index("--") + 1:]
+FRAMES, FPS = kit.FRAMES, 28
 
 # (count, size in metres, light, dark, how the shape differs from an egg)
 DRY = {
@@ -39,10 +39,10 @@ DRY = {
     "pea": (320, (0.0088,) * 3, (0.28, 0.52, 0.060), (0.17, 0.37, 0.030), dict(jitter=0.1, u=18, v=12, gloss=0.25)),
     "flour": (15000, (0.0013,) * 3, (0.95, 0.92, 0.85), (0.90, 0.86, 0.77), dict(u=6, v=4)),
     "besan": (15000, (0.0013,) * 3, (0.92, 0.72, 0.31), (0.84, 0.60, 0.21), dict(u=6, v=4)),
-    "turmeric": (15000, (0.0012,) * 3, (0.90, 0.46, 0.015), (0.78, 0.33, 0.008), dict(u=6, v=4)),
+    "turmeric": (15000, (0.0012,) * 3, (1.0, 0.60, 0.03), (0.95, 0.46, 0.015), dict(u=6, v=4)),
     "chilli": (15000, (0.0012,) * 3, (0.66, 0.055, 0.012), (0.46, 0.025, 0.006), dict(u=6, v=4)),
     "masala": (15000, (0.0013,) * 3, (0.42, 0.23, 0.095), (0.26, 0.13, 0.050), dict(u=6, v=4)),
-    "onion": (210, (0.0110, 0.0100, 0.0040), (0.88, 0.62, 0.68), (0.70, 0.30, 0.42), dict(power=0.4, jitter=0.3, gloss=0.2, clear=0.2)),
+    "onion": (210, (0.0110, 0.0100, 0.0040), (0.94, 0.70, 0.78), (0.70, 0.22, 0.40), dict(power=0.4, jitter=0.3, gloss=0.2, clear=0.2)),
     "tomato": (150, (0.0125, 0.0115, 0.0098), (0.82, 0.090, 0.028), (0.66, 0.040, 0.014), dict(power=0.35, jitter=0.25, gloss=0.12)),
     "potato": (120, (0.0135, 0.0130, 0.0125), (0.93, 0.80, 0.44), (0.86, 0.68, 0.30), dict(power=0.25, jitter=0.15, gloss=0.35)),
     "green-chilli": (46, (0.0320, 0.0064, 0.0062), (0.20, 0.48, 0.045), (0.11, 0.32, 0.022), dict(point=0.7, bend=0.3, u=18, v=14, gloss=0.18)),
@@ -69,7 +69,7 @@ LIQUID = {  # colour, gloss, how much light passes
 
 
 def build(name):
-    scene = kit.setup(288, 288, 72, hdr)
+    scene = kit.setup(kit.SIDE, kit.SIDE, 64, hdr, look="AgX - Punchy")
     rng = np.random.default_rng(sum(map(ord, name)))
     bowl = kit.Bowl(0.050, 0.034, 0.0016, kit.brass(scale=170, depth=0.0005), belly=0.86)
     kit.area_light((-0.30, -0.16, 0.32), 0.22, 2.6, (1, 0.96, 0.90), (0, 0, 0.03))
@@ -77,7 +77,7 @@ def build(name):
     ground = kit.mesh_object("ground", [(-1, -1, 0), (1, -1, 0), (1, 1, 0), (-1, 1, 0)], [(0, 1, 2, 3)],
                              kit.material("ground", (0.03,) * 3, Roughness=1.0, Specular_IOR_Level=0.0))
     ground.is_shadow_catcher = True
-    kit.aim(kit.camera(85, 11), (0, 0, 0.030), 0.372, 38, -18)
+    kit.aim(kit.camera(85, 11), (0, 0, 0.030), 0.345, 36, -18)
 
     if name in DRY:
         count, size, light, dark, look = DRY[name]
