@@ -381,3 +381,13 @@ def test_saying_it_twice_clearly_once_is_enough():
                                       ("coconut milk", "milk", False)])
 def test_two_names_for_one_food(a, b, same):
     assert (canonical(a) == canonical(b)) is same
+
+
+@pytest.mark.parametrize("said,plain", [
+    ("ghee (clarified butter)", "ghee"), ("white liquid (milk) poured from a bowl into the pan", "milk"), ("ghee or oil", "ghee"),
+    ("condensed milk or khoya", "condensed milk"), ("khoya (dried milk solids)", "khoya"), ("ginger in ghee", "ginger"),
+    ("white liquid", None), ("yellow powder", None), ("milk powder", "milk powder"), ("chilli powder", "chilli powder"),
+    ("soya chunks", "soya chunk"), ("", None), (None, None)])
+def test_a_description_is_not_a_name(said, plain):
+    """The first four are what real models answered."""
+    assert canonical(said) == plain

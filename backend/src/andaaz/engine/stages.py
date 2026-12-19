@@ -26,7 +26,7 @@ from .reconcile import reconcile
 from .view import TimelineView
 
 log = logging.getLogger(__name__)
-ENGINE = "2.3"  # change this when a stage would answer differently, so old results are not reused
+ENGINE = "2.4"  # change this when a stage would answer differently, so old results are not reused
 # Dollars per stage. Together they are the most one run can cost.
 CAPS = {"speech": 0.25, "vision": 0.85, "resolve": 0.40, "measure": 0.60, "compose": 0.40}
 

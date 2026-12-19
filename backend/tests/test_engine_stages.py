@@ -347,6 +347,16 @@ def test_frame_search_spreads_out_and_survives_saving():
     assert FrameIndex.load(FrameIndex([], []).dump()).search([1, 0]) == []
 
 
+@pytest.mark.parametrize("second,kept", [("white liquid (milk) poured from a bowl into the pan", False), ("condensed milk", True)])
+def test_two_models_must_give_the_same_name_to_a_food_nobody_mentions(second, kept):
+    """An emptied white bowl, as two real models described it."""
+    guess = Item(id="i2", group="silent", name="condensed milk", start=5, end=6, event_ids=["e1"], confidence=0.8)
+    said = [Mention(id="m1", kind="ingredient", first_word=0, last_word=0, start=1, end=2, quote="ghee", ingredient="ghee")]
+    models = FakeModels(finding=looks(4, 6, ingredient=second, confidence=0.93))
+    [item], *_ = investigate([guess], [], said, [E1], lambda t: jpeg(), 30, FrameIndex([4.0], [[1, 0, 0.5]]), models)
+    assert item.included is kept
+
+
 def test_the_search_index_is_kept_where_the_ask_box_looks():
     _, _, s3 = run(FakeModels(**GOOD), words=WORDS)
     assert FrameIndex.load(s3.files[f"work/{SUB}/{RID}/index.npz"]).search([1, 0, 0.5])

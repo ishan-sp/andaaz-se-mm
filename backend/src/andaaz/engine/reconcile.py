@@ -24,7 +24,7 @@ ALIASES = {alias: name for name, aliases in {
     "cashew nut": "cashew", "desi ghee": "ghee", "full fat milk": "milk", "full cream milk": "milk", "whole milk": "milk",
     "green cardamom": "cardamom", "cardamom pod": "cardamom", "green cardamom pod": "cardamom", "cardamon": "cardamom", "saffron strand": "saffron",
     "saffron thread": "saffron", "almond flake": "almond", "golden raisin": "raisin", "carrot shred": "carrot",
-    "white sugar": "sugar", "granulated sugar": "sugar", "black peppercorn": "black pepper", "peppercorn": "black pepper"}
+    "white sugar": "sugar", "dried milk solid": "khoya", "milk solid": "khoya", "granulated sugar": "sugar", "black peppercorn": "black pepper", "peppercorn": "black pepper"}
 LOOKS = {name.replace("_", " "): look for look, names in {
     "white liquid": "milk cream yogurt", "white powder": "sugar salt flour milk_powder",
     "clear liquid": "water", "fat": "ghee oil butter", "nuts": "cashew almond pistachio raisin nut dry_fruit",
@@ -35,12 +35,25 @@ DESCRIPTORS = {"grated", "chopped", "sliced", "crushed", "fresh", "hot", "warm",
                "diced", "shredded", "roasted", "boiled", "some", "the", "more"}
 
 
+# Models hedge and describe: "ghee or oil", "white liquid (milk) poured from a bowl". Only the food is its name.
+AFTER_NAME = re.compile(r"\b(?:or|poured|being|from|into|in|on|with)\b|[/,;]")
+LOOK_ONLY = set("white yellow red brown pale dark light clear golden orange green black creamy "
+                "liquid powder substance solid lump mixture paste spice".split())
+
+
 def canonical(name: str | None) -> str | None:
-    if not name:
-        return None
-    words = [w for w in re.findall(r"[^\W\d_]+", name.lower()) if w not in DESCRIPTORS]
+    """The food's plain name, or None if nothing names a food."""
+    text = (name or "").lower()
+    for part in [re.sub(r"\([^)]*\)?", " ", text), *re.findall(r"\(([^)]*)", text)]:
+        if found := _plain(AFTER_NAME.split(part)[0]):
+            return found
+    return None
+
+
+def _plain(name: str) -> str | None:
+    words = [w for w in re.findall(r"[^\W\d_]+", name) if w not in DESCRIPTORS]
     text = " ".join(words)
-    if not text or text in {"unknown", "unclear", "something", "ingredient", "none", "null"}:
+    if text in {"", "unknown", "unclear", "something", "ingredient", "none", "null"} or {w.removesuffix("s") for w in words} <= LOOK_ONLY:
         return None
     for candidate in (text, text.removesuffix("s"), text.removesuffix("es")):
         if candidate in ALIASES:

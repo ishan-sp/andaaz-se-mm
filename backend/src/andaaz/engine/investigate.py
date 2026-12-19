@@ -9,7 +9,7 @@ from ..contracts import Word
 from .contracts import Event, Finding, Item, Mention
 from .corrections import move_to
 from .index import FrameIndex
-from .observe import alike, dish
+from .observe import dish
 from .reconcile import canonical, merge_repeats, number
 from .sheets import contact_sheet, picture
 
@@ -178,8 +178,9 @@ def _apply(items: list[Item], events: list[Event], item: Item, finding: Finding,
     elif item.start <= finding.end and item.end >= finding.start:
         name = canonical(finding.ingredient)
         if name or item.name:
-            # Both models named it without seeing each other's answer, or it is still only a guess.
-            agreed = bool(name and item.name and alike(name, item.name))
+            # Both models gave it the same name without seeing each other's answer, or it is still only a guess.
+            # Nearly the same is not enough: an empty white bowl was once "condensed milk" to one and "milk" to the other.
+            agreed = bool(name and name == canonical(item.name))
             item.name, item.confidence = name or item.name, finding.confidence if agreed else min(
                 finding.confidence, item.confidence if item.name else UNCHECKED)
             for e in events:
