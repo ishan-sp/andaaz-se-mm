@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
-import { showAmount, timecode } from "../lib/story";
+import { messageToHer, showAmount, timecode } from "../lib/story";
 import type { Amount, Answer, Question, Story } from "../lib/story";
 import { AmountForm } from "./AmountForm";
 
@@ -47,7 +47,10 @@ export function AskDadi({ story, saving, onAnswer, onPlay }: {
         <span className="quiet tabular-nums">{settled + 1} of {total}</span>
       </div>
       <progress max={total} value={settled} aria-label="Questions settled" />
-      <h3 ref={heading} tabIndex={-1}>{question.prompt}</h3>
+      <div>
+        <h3 ref={heading} tabIndex={-1}>{question.prompt}</h3>
+        {question.hers && <p className="hers">{question.hers}</p>}
+      </div>
       <div className="row">
         {onPlay ? (
           <button type="button" className="chip" onClick={() => onPlay(question.start, question.end)}>
@@ -66,7 +69,27 @@ export function AskDadi({ story, saving, onAnswer, onPlay }: {
           }}>Skip for now</button>
         )}
       </div>
+      <SendToHer story={story} />
     </section>
+  );
+}
+
+/** She may be far away, and may not read English. Opens the phone's own share sheet, so no number is needed. */
+function SendToHer({ story }: { story: Story }) {
+  const [said, setSaid] = useState("");
+  const text = messageToHer(story);
+  if (!text) return null;
+  const many = text.includes("\n");
+  const say = (what: string) => { setSaid(what); setTimeout(() => setSaid(""), 2500); };
+  return (
+    <div className="send-her">
+      <button type="button" className="button secondary" onClick={() => {
+        if (typeof navigator.share === "function" && matchMedia("(pointer: coarse)").matches) {
+          navigator.share({ text }).catch(() => undefined); // closing the sheet is not an error
+        } else navigator.clipboard.writeText(text).then(() => say("Copied. Paste it in your chat with her"), () => say("Couldn’t copy"));
+      }}><Icon name={said.startsWith("Copied") ? "check" : "copy"} /> {many ? "Send her these questions" : "Send her this question"}</button>
+      <span className="quiet" role="status">{said || (story.her_language ? `In ${story.her_language}, ready for a message` : "Ready for a message")}</span>
+    </div>
   );
 }
 

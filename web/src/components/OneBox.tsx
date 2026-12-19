@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { askRecipe } from "../lib/api";
 import { Icon } from "./Icon";
@@ -15,7 +16,11 @@ export function OneBox({ id, story, text, onText, now, saving, onPlay, onChange 
   onPlay?: (start: number, end: number) => void;
   onChange: (change: Change) => Promise<boolean>;
 }) {
-  const ask = useMutation({ mutationFn: (question: string) => askRecipe(id, question, now()) });
+  const before = useRef(""); // so "and after that?" makes sense
+  const ask = useMutation({
+    mutationFn: (question: string) => askRecipe(id, question, now(), before.current),
+    onSuccess: (answer, question) => { before.current = `They asked: ${question}\nYou said: ${answer.text}`.slice(0, 700); },
+  });
   const reply = ask.data;
   const lines = text.trim().length > 1 ? matches(story, text).lines : [];
   const change = reply?.change;
@@ -28,7 +33,7 @@ export function OneBox({ id, story, text, onText, now, saving, onPlay, onChange 
         <label className="field">
           <span>Find, ask or fix anything</span>
           <input type="search" value={text} maxLength={300} autoComplete="off" enterKeyHint="send"
-            placeholder="When does milk go in? · Ghee was 3 tbsp" onChange={(event) => onText(event.target.value)} />
+            placeholder="What colour should it be? · Ghee was 3 tbsp" onChange={(event) => onText(event.target.value)} />
         </label>
         <button className="button primary" type="submit" disabled={!text.trim() || ask.isPending}>
           {ask.isPending ? "Looking…" : "Ask"}</button>
@@ -45,8 +50,8 @@ export function OneBox({ id, story, text, onText, now, saving, onPlay, onChange 
         {ask.error && <p className="form-error">{ask.error.message}</p>}
         {reply && (
           <div className="reply block">
-            {reply.kind === "answer" && <p className={`origin ${reply.source}`}>
-              {reply.source === "recipe" ? "From her recipe" : "Kitchen help, not from her"}</p>}
+            {(reply.kind === "answer" || reply.source === "video") && <p className={`origin ${reply.source}`}>
+              {reply.source === "recipe" ? "From her recipe" : reply.source === "video" ? "Seen in her video" : "Kitchen help, not from her"}</p>}
             <p>{change ? <>Save this change? <strong>{reply.text}</strong></> : reply.text}</p>
             <div className="row">
               {change && <button type="button" className="button primary" disabled={saving} onClick={async () => {

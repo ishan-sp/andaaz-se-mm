@@ -59,6 +59,20 @@ export function fit(count: number, width: number, height: number, ratio: number,
   return { ...best, down: Math.ceil(count / best.across) };
 }
 
+/** What the run came to, in one sentence. Every number is counted from the recipe, none is claimed. */
+export function outcome(made: Making) {
+  const used = made.items.filter((i) => i.used);
+  const of = (source: string) => used.filter((i) => i.source === source).length;
+  const sentBack = made.calls.filter((c) => c.for === "steps" && c.fix?.length).length;
+  const refused = made.amounts.filter((a) => a.refused).length;
+  const lost = made.calls.filter((c) => c.failed).length;
+  return [
+    `Of ${used.length} things that went in, ${of("heard")} amounts are her words, ${of("seen")} were judged from the video and ${of("unknown")} are left for her to answer.`,
+    [refused && `${refused} ${refused === 1 ? "estimate was" : "estimates were"} refused`, sentBack && `${sentBack} ${sentBack === 1 ? "draft was" : "drafts were"} sent back`,
+      lost && `${lost} ${lost === 1 ? "request" : "requests"} failed and the rest went on`].filter(Boolean).join(", "),
+  ].filter(Boolean).join(" ").replace(/([^.])$/, "$1.");
+}
+
 export interface Hit { first_tile: number; last_tile: number; kind: string; ingredient?: string; look?: string; confidence: number }
 
 export function hitsOf(call: Call | undefined): Hit[] {

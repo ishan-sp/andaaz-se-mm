@@ -273,3 +273,54 @@ test("a switch shows how the recipe was made, with the model's answers one tap a
   await page.getByRole("link", { name: "Recipe", exact: true }).click();
   await expect(page.getByRole("heading", { name: "What you need" })).toBeVisible();
 });
+
+test("her questions go to her in her language, in one message", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/recipes/sample");
+  await page.getByRole("button", { name: /^Ask Dadi \d/ }).first().click();
+  await expect(page.locator(".hers")).toHaveText(/[\u0900-\u097F]/);
+  await page.getByRole("button", { name: "Send her these questions" }).click();
+  await expect(page.getByText("Copied. Paste it in your chat with her")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^1\. .*[\u0900-\u097F][^]*\n2\. /);
+});
+
+test("while cooking, the box knows what is on screen, remembers the last question and plays what it saw", async ({ page }) => {
+  const sent: { text: string; at: number; before: string }[] = [];
+  await stage(page, () => "lost", { media: { video: "/sample/halwa.mp4", frames: {}, expires_in: 900 } });
+  await page.route("**/ask", (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: { kind: "answer", text: "Deep orange.", source: "video", change: null, moments: [{ label: "In her video", start: 30, end: 33 }] } });
+  });
+  await page.goto(`${live}/recipes/one/cook`);
+  await page.getByRole("button", { name: "Next step" }).click();
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  const box = page.getByRole("dialog", { name: "Ask while you cook" });
+  await box.getByRole("searchbox").fill("what colour should it be?");
+  await page.keyboard.press("Enter");
+  await expect(box.getByText("Seen in her video")).toBeVisible();
+  await box.getByRole("button", { name: /In her video/ }).click();
+  await expect(box.getByLabel("Her video at this moment")).toBeVisible();
+  await box.getByRole("searchbox").fill("and after that?");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent[0]).toMatchObject({ before: "" });
+  expect(sent[0].at).toBeGreaterThan(5);
+  expect(sent[1].before).toContain("what colour should it be?");
+  expect(sent[1].before).toContain("Deep orange.");
+});
+
+test("a photo of my pan is set beside hers and shows where I am", async ({ page }) => {
+  const picture = readFileSync(new URL("../public/sample/making.jpg", import.meta.url));
+  await page.route("**/pan.jpg", (route) => route.fulfill({ contentType: "image/jpeg", body: picture }));
+  const frames = Object.fromEntries(sample.steps.map((s: { frame: number }) => [String(s.frame), "/pan.jpg"]));
+  await stage(page, () => "lost", { media: { video: "/sample/halwa.mp4", frames, expires_in: 900 } });
+  await page.route("**/coach", (route) => route.fulfill({
+    json: { verdict: "not_yet", advice: "Yours is paler than hers was when she moved on.", match: 3.5, matchUrl: "/pan.jpg" } }));
+  await page.goto(`${live}/recipes/one/cook`);
+  await page.getByText("Is mine ready? Compare my pan with hers").click();
+  await page.locator(".cook-tool input[type=file]").setInputFiles({ name: "mine.jpg", mimeType: "image/jpeg", buffer: picture });
+  await expect(page.getByAltText("Your pan")).toBeVisible();
+  await page.getByRole("button", { name: "Compare photo" }).click();
+  await expect(page.getByText("Yours is paler than hers")).toBeVisible();
+  await expect(page.getByRole("button", { name: /You’re here · 0:0[34]/ })).toBeVisible();
+});

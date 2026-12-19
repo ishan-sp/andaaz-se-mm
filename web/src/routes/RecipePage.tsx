@@ -249,14 +249,20 @@ function ReadAgain({ id }: { id: string }) {
 }
 
 function Cooking({ id, story, controls }: { id: string; story: Story; controls: StoryControls }) {
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<number>(); // where her video was when they asked
   const [text, setText] = useState("");
+  const [clip, setClip] = useState<{ start: number; end: number; nth: number }>();
+  const close = () => { setAsking(undefined); setText(""); setClip(undefined); };
   return (
     <>
-      <Cook id={id} story={story} onExpired={controls.refreshLinks} onAsk={() => { document.querySelector("video")?.pause(); setAsking(true); }} />
-      {asking && (
-        <Sheet title="Ask while you cook" notice={<Toast controls={controls} />} onClose={() => { setAsking(false); setText(""); }}>
-          <OneBox id={id} story={story} text={text} onText={setText} now={() => 0} saving={controls.saving} onChange={controls.change} />
+      <Cook id={id} story={story} onExpired={controls.refreshLinks} onAsk={(at) => { document.querySelector("video")?.pause(); setAsking(at); }} />
+      {asking !== undefined && (
+        <Sheet title="Ask while you cook" notice={<Toast controls={controls} />} onClose={close}>
+          <OneBox id={id} story={story} text={text} onText={setText} now={() => asking} saving={controls.saving} onChange={controls.change}
+            onPlay={story.media.video ? (start, end) => setClip({ start, end, nth: Date.now() }) : undefined} />
+          {clip && <video key={clip.nth} className="ask-clip" src={`${story.media.video}#t=${clip.start}`} autoPlay controls playsInline
+            aria-label="Her video at this moment" onLoadedMetadata={(event) => { event.currentTarget.currentTime = clip.start; }}
+            onTimeUpdate={(event) => { if (event.currentTarget.currentTime >= clip.end) { event.currentTarget.pause(); setClip({ ...clip, end: Infinity }); } }} />}
         </Sheet>
       )}
     </>

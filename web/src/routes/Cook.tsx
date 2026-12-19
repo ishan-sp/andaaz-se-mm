@@ -4,7 +4,7 @@ import { Icon } from "../components/Icon";
 import { Moving, prepare } from "../components/Moving";
 import { PanPicture } from "../components/Pan";
 import { PhotoCoach } from "../components/CookTools";
-import { fixtureEnabled, isSample, localApi } from "../lib/api";
+import { fixtureEnabled, isSample } from "../lib/api";
 import { actionFor, flameFor, pictureOf, toneFor } from "../lib/pantry";
 import { amountOf, captionsAt, filmStep, lineAt, sourceOf, stepCuts, timecode } from "../lib/story";
 import type { Cut, Story, StoryStep } from "../lib/story";
@@ -30,6 +30,31 @@ function useAwake() {
   }, []);
 }
 
+let sound: AudioContext | undefined;
+/** Browsers only allow sound after a tap, so starting a timer gets it ready. */
+function readySound() {
+  try {
+    sound ??= new AudioContext();
+    void sound.resume();
+  } catch { /* no sound: the timer still shows and vibrates */ }
+}
+/** Three soft bells. Phones in a kitchen lie face down, and iPhones don't vibrate for a web page. */
+function ring() {
+  if (!sound) return;
+  for (let n = 0; n < 3; n += 1) {
+    const at = sound.currentTime + n * 0.7;
+    const bell = sound.createOscillator();
+    const level = sound.createGain();
+    bell.frequency.value = 880;
+    level.gain.setValueAtTime(0.0001, at);
+    level.gain.exponentialRampToValueAtTime(0.4, at + 0.02);
+    level.gain.exponentialRampToValueAtTime(0.0001, at + 0.6);
+    bell.connect(level).connect(sound.destination);
+    bell.start(at);
+    bell.stop(at + 0.65);
+  }
+}
+
 /** Running timers outlive a reload, because a kitchen phone gets bumped. */
 function useTimers(id: string) {
   const key = `andaaz-timers-${id}`;
@@ -50,12 +75,13 @@ function useTimers(id: string) {
  * The recipe as a guided video. Each step plays its own part of the short film, then waits. With `auto` it goes on by
  * itself, which makes it the short film. The place lives in the address, so a reload or Back does not lose it.
  */
-export function Cook({ id, story, onExpired, onAsk }: { id: string; story: Story; onExpired: () => Promise<void>; onAsk?: () => void }) {
+export function Cook({ id, story, onExpired, onAsk }: { id: string; story: Story; onExpired: () => Promise<void>; onAsk?: (at: number) => void }) {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const [timers, setTimers] = useTimers(id);
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
+  const now = useRef(0); // seconds into her video, so a question is about what is on screen
   useAwake();
 
   const count = story.steps.length;
@@ -89,8 +115,10 @@ export function Cook({ id, story, onExpired, onAsk }: { id: string; story: Story
       return all;
     }, { replace: true });
   }
-  const start = (label: string, seconds: number) =>
+  const start = (label: string, seconds: number) => {
+    readySound();
     setTimers((all) => [...all, { id: Date.now(), label, ends: Date.now() + seconds * 1000 }]);
+  };
 
   return (
     <section className={`guide ${step && story.media.video ? "" : "no-video"}`} style={{ "--tone": toneFor(story) } as React.CSSProperties} aria-label={`Cook ${story.title}`}>
@@ -102,12 +130,12 @@ export function Cook({ id, story, onExpired, onAsk }: { id: string; story: Story
               className={n < index ? "past" : n === index ? "on" : ""} onClick={() => put({ step: n + 1 })} />
           ))}
         </div>
-        {onAsk && <button type="button" className="button secondary" onClick={onAsk}>Ask</button>}
+        {onAsk && <button type="button" className="button secondary" onClick={() => onAsk(now.current)}>Ask</button>}
       </div>
       {timers.length > 0 && <div className="guide-timers">
         {timers.map((t) => <RunningTimer key={t.id} timer={t} onStop={() => setTimers((all) => all.filter((x) => x.id !== t.id))} />)}</div>}
       {step ? (
-        <Step key={step.id} id={id} story={story} step={step} number={index + 1} scale={scale} auto={auto} heading={heading}
+        <Step key={step.id} id={id} story={story} step={step} number={index + 1} scale={scale} auto={auto} heading={heading} now={now}
           onExpired={onExpired} onTimer={start} onAuto={(on) => put({ auto: on ? 1 : 0 })}
           onGo={(n) => put({ step: n })} />
       ) : (
@@ -127,7 +155,7 @@ export function Cook({ id, story, onExpired, onAsk }: { id: string; story: Story
   );
 }
 
-function Step({ id, story, step, number, scale, auto, heading, onExpired, onTimer, onAuto, onGo }: {
+function Step({ id, story, step, number, scale, auto, heading, now, onExpired, onTimer, onAuto, onGo }: {
   id: string;
   story: Story;
   step: StoryStep;
@@ -135,6 +163,7 @@ function Step({ id, story, step, number, scale, auto, heading, onExpired, onTime
   scale: number;
   auto: boolean;
   heading: React.RefObject<HTMLHeadingElement | null>;
+  now: React.RefObject<number>;
   onExpired: () => Promise<void>;
   onTimer: (label: string, seconds: number) => void;
   onAuto: (on: boolean) => void;
@@ -145,6 +174,7 @@ function Step({ id, story, step, number, scale, auto, heading, onExpired, onTime
   const [clip, setClip] = useState<{ cuts: Cut[]; run: number; aside?: boolean }>({ cuts: short, run: 0 });
   const [t, setT] = useState(short[0].start);
   const [ended, setEnded] = useState(false);
+  useEffect(() => { now.current = t; }, [now, t]);
   const whole = { start: Math.min(step.start, short[0].start), end: Math.max(step.end, short.at(-1)!.end), caption: "" };
   const saved = whole.end - whole.start - short.reduce((sum, c) => sum + c.end - c.start, 0);
   const watch = (cuts: Cut[], aside = false) => { setEnded(false); setClip((c) => ({ cuts, run: c.run + 1, aside })); };
@@ -216,9 +246,10 @@ function Step({ id, story, step, number, scale, auto, heading, onExpired, onTime
               See all of this step · {timecode(whole.end - whole.start)}</button>}
           </div>
           {scale !== 1 && step.timers.length > 0 && <p className="quiet">Times are for the original amount. Go by how it looks.</p>}
-          {!fixtureEnabled && !localApi && !isSample(id) && step.look_for && step.frame !== null && story.media.frames[String(step.frame)] &&
-            <details><summary>Compare my pan with hers</summary>
-              <PhotoCoach recipeId={id} stepId={step.id} referenceUrl={story.media.frames[String(step.frame)]} /></details>}
+          {!fixtureEnabled && !isSample(id) && step.frame !== null && story.media.frames[String(step.frame)] &&
+            <details><summary>Is mine ready? Compare my pan with hers</summary>
+              <PhotoCoach recipeId={id} stepId={step.id} referenceUrl={story.media.frames[String(step.frame)]}
+                onWatch={(from) => watch([{ start: from, end: Math.max(step.frame!, from + 3), caption: "" }], true)} /></details>}
         </div>
         <div className="guide-nav">
           {story.media.video && <label className="check-option"><input type="checkbox" checked={auto} onChange={(event) => {
@@ -355,6 +386,7 @@ function RunningTimer({ timer, onStop }: { timer: Timer; onStop: () => void }) {
       setSeconds(now);
       if (!now) {
         clearInterval(tick);
+        ring();
         navigator.vibrate?.([300, 150, 300]);
       }
     }, 250);

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { clock, fit, framesOf, hitsOf, nearest, rows, sentence } from "./making";
+import { clock, fit, framesOf, hitsOf, nearest, outcome, rows, sentence } from "./making";
 import type { Call, Making } from "./making";
 
 const made = JSON.parse(readFileSync("public/sample/making.json", "utf8")) as Making;
@@ -38,4 +38,11 @@ describe("how it was made", () => {
     expect(began.resolve).toBe(Math.max(made.stages.speech.seconds, made.stages.vision.seconds));
     expect(total).toBeCloseTo(began.compose + made.stages.compose.seconds);
   });
+});
+
+it("says what the run came to, counted from the recipe", () => {
+  const used = made.items.filter((i) => i.used);
+  expect(outcome(made)).toContain(`Of ${used.length} things that went in`);
+  expect(outcome(made)).toMatch(/1 draft was sent back/);
+  expect(outcome({ ...made, calls: [], amounts: [] })).toMatch(/answer\.$/);
 });

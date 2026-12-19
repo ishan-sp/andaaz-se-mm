@@ -113,8 +113,11 @@ export function saveMeasure(name: string, millilitres: number) {
   });
 }
 
+/** `match` is the moment in her video that the photo looks most like, if it isn't there yet. */
+export interface PanCheck { verdict: "ready" | "not_yet" | "past" | "cannot_tell"; advice: string; match: number | null; matchUrl?: string }
+
 export function compareCookingPhoto(id: string, stepId: string, imageBase64: string) {
-  return request<{ verdict: "ready" | "not_yet" | "cannot_tell"; advice: string }>(
+  return request<PanCheck>(
     `${recipePath(id)}/coach`, { method: "POST", body: JSON.stringify({ stepId, imageBase64 }) },
   );
 }
@@ -154,9 +157,9 @@ export async function getMaking(id: string): Promise<Making> {
   return { ...await reply.json() as Making, image: "/sample/making.jpg" };
 }
 
-export async function askRecipe(id: string, text: string, at: number): Promise<Reply> {
+export async function askRecipe(id: string, text: string, at: number, before = ""): Promise<Reply> {
   if (fixtureEnabled || isSample(id)) return (await import("./sandbox")).sandboxAsk(await getStory(id), text, at);
-  return request<Reply>(`${recipePath(id)}/ask`, { method: "POST", body: JSON.stringify({ text, at }) });
+  return request<Reply>(`${recipePath(id)}/ask`, { method: "POST", body: JSON.stringify({ text, at, before }) });
 }
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

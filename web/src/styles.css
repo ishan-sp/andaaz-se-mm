@@ -252,8 +252,12 @@ blockquote { color: var(--brass); font-size: 1.1rem; font-weight: 540; }
 .origin { font-size: 0.9rem; font-weight: 600; }
 .origin.recipe { color: var(--leaf); }
 .origin.kitchen { color: var(--brass); }
+.origin.video { color: var(--leaf); }
+.ask-clip { width: 100%; max-height: 50vh; margin-top: 0.9rem; border-radius: 1rem; background: #000; }
 .ask-card { display: grid; gap: 0.9rem; padding: clamp(1rem, 3vw, 1.4rem); background: var(--brass-soft); border-radius: 1rem; }
 .ask-card h3 { font-size: 1.35rem; }
+.hers { margin-top: 0.35rem; font-size: 1.15rem; line-height: 1.5; }
+.send-her { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; padding-top: 0.9rem; border-top: 1px solid color-mix(in srgb, var(--brass) 25%, transparent); }
 .ask-card progress { appearance: none; width: 100%; height: 5px; border-radius: 5px; overflow: hidden; background: color-mix(in srgb, var(--brass) 25%, transparent); }
 .ask-card progress::-webkit-progress-bar { background: transparent; }
 .ask-card progress::-webkit-progress-value { background: var(--brass); transition: width 420ms var(--out); }
@@ -404,7 +408,14 @@ dialog.sheet::backdrop { background: rgb(29 22 19 / 0.5); }
 .timer strong { font-size: 1.9rem; }
 .timer.over { background: var(--carrot); color: var(--on-carrot); }
 .cook-tool { display: grid; justify-items: start; gap: 0.6rem; margin-top: 1rem; }
-.cook-tool img { width: min(100%, 25rem); border-radius: 0.8rem; }
+.two-pans { display: flex; gap: 0.6rem; width: 100%; }
+.two-pans figure { flex: 1 1 0; max-width: 22rem; margin: 0; }
+.two-pans img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 0.8rem; }
+.two-pans figcaption { margin-top: 0.3rem; font-size: 0.9rem; color: var(--muted); }
+.pan-check { display: flex; gap: 0.9rem; width: 100%; padding: 0.9rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--raise); }
+.pan-check > div { display: grid; gap: 0.35rem; justify-items: start; align-content: start; }
+.pan-check > img { width: 7rem; align-self: start; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 0.6rem; }
+.pan-check.ready strong { color: var(--leaf); }
 
 .new-recording .notice { margin-block: 1.2rem 1.8rem; }
 .recording-fields { display: grid; gap: 2rem clamp(2rem, 5vw, 4rem); align-items: start; max-width: none; }

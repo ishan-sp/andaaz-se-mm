@@ -12,7 +12,7 @@ import { Sheet } from "../components/MomentSheet";
 import { Reel } from "../components/Reel";
 import { ViewSwitch } from "../components/ViewSwitch";
 import { getMaking, isSample } from "../lib/api";
-import { clock, count, dollars, spent, took } from "../lib/making";
+import { clock, count, dollars, outcome, spent, took } from "../lib/making";
 import type { Call, Making } from "../lib/making";
 import { timecode } from "../lib/story";
 import type { Story } from "../lib/story";
@@ -52,7 +52,7 @@ const CHAPTERS: Chapter[] = [
     tell: (m) => `${count(m.cases.length, "case")} the rules couldn’t settle went to an agent. It picks its own tools, five uses at most, and may answer that it can’t tell.` },
   { id: "measure", name: "Measure", by: "Claude Sonnet, checked by code", View: Measure, calls: ["amount"], has: (m) => m.amounts.length > 0,
     tell: (m) => `She didn’t say these amounts, so they were judged against things of known size. Code accepted ${m.amounts.filter((a) => a.kept).length} of ${m.amounts.length}. The rest are left open, not guessed.` },
-  { id: "write", name: "Write and check", by: "Claude Sonnet, checked by code", View: Write, calls: ["steps", "help"], tall: writeHeight, has: (m) => m.steps.length > 0,
+  { id: "write", name: "Write and check", by: "Claude Sonnet, checked by code", View: Write, calls: ["steps", "help", "hers"], tall: writeHeight, has: (m) => m.steps.length > 0,
     tell: (m) => {
       const tries = of(m, "steps").length;
       return `The model writes sentences with empty slots, and code fills in the amounts. ${tries > 1 ? `The check sent the first draft back, and try ${tries} passed.` : "Every slot must be used once, in order, or the draft goes back."}`;
@@ -60,7 +60,7 @@ const CHAPTERS: Chapter[] = [
   { id: "cut", name: "Cut the film", by: "plain code, no model", View: Cut, has: (_, s) => Boolean(s.films.short?.cuts.length),
     tell: (m, s) => `${timecode(m.duration)} becomes ${timecode(s.films.short!.seconds)} in ${count(s.films.short!.cuts.length, "cut")}. Everything that went in stays, and no cut lands inside a word.` },
   { id: "run", name: "The whole run", by: "Step Functions", View: Run, tall: runHeight, has: (m) => m.recorded, calls: [],
-    tell: (m) => `${count(m.calls.length, "model call")} in ${took(clock(m).total)}, for ${dollars(spent(m))}. Each stage has its own spending limit, and a failed one is retried without paying for the others again.` },
+    tell: (m) => `${count(m.calls.length, "model call")} in ${took(clock(m).total)}, for ${dollars(spent(m))}. ${outcome(m)}` },
 ];
 
 export function HowItWasMade({ id, story }: { id: string; story: Story }) {
@@ -190,7 +190,7 @@ function Clip({ src, start, end, label, onClose }: { src: string; start: number;
 
 const WHY: Record<string, string> = {
   speech: "Read her words", sweep: "First look", closeup: "Closer look", case: "Settle a question", counter: "What was laid out",
-  amount: "Judge an amount", steps: "Write the steps", help: "General kitchen help",
+  amount: "Judge an amount", steps: "Write the steps", help: "General kitchen help", hers: "Her questions, in her language",
 };
 
 function Answers({ calls, made }: { calls: Call[]; made: Making }) {
