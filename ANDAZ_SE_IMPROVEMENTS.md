@@ -66,7 +66,7 @@ Single small tries with the saved 28-second clip, about 13 cents in all for this
 Two faults came out of this and were fixed:
 
 - The model called the ghee-only pan "the same", though it also pointed at her first frame. A pan like the first half of her step is now never
-  "ready". The recorded answer is a test. The request was not repeated on the model afterwards.
+  "ready". The recorded answer is a test. Tried again on the model, that pan now gets "not yet".
 - The first messages asked Dadi "what did *she* add?". They now say "you", and were tried again.
 
 ### One whole run on AWS
@@ -80,6 +80,9 @@ earlier run took 68 seconds and $0.16.) Both real ingredients were found. Two fa
 
 Replaying that run's saved answers through the fixed code gives ghee and carrot, and asks about the milk. The fixed engine
 has not read the clip again on AWS.
+
+The deployed pan comparison failed at first, because the model ran out of room before answering. It now has more room, and was
+checked again on AWS, together with the ask box.
 
 ## Time and cost
 
@@ -113,6 +116,6 @@ and older ones are looked at where the video is paused.
 - The languages were checked as text. Real speech in seven of them has not been through Transcribe and the engine.
 - The messages to Dadi were not read by a native Tamil speaker.
 - Estimated amounts have never been checked against a kitchen scale.
-- The pan comparison has been tried twice on one dish. Treat it as a hint.
+- The pan comparison has been tried a few times on one dish, and can't tell apart moments a few seconds from each other. Treat it as a hint.
 - The bells were not heard on a real phone.
 - The failure alarm notifies nobody until an address is chosen.
