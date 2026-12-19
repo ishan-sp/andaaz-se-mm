@@ -46,7 +46,7 @@ def spread(frame: Callable[[float], bytes], events: list[Event], last_frame: flo
     try:
         content = [part for n, t in enumerate(times, 1) for part in ({"text": f"Frame {n}"}, picture(frame(t)))]
         raw = models.ask("vision", SPREAD, [{"text": f"The cook calls the dish {title[:120]!r}."}, *content],
-                         RawSpread, max_tokens=1200)
+                         RawSpread, max_tokens=1200, about={"for": "counter", "times": times})
     except Exception as exc:
         log.warning("spread not read: %s", type(exc).__name__)
         return [], []
@@ -67,7 +67,8 @@ def kitchen_help(title: str, steps: list[tuple[str, str]], items: list[Item], la
         {"name": i.name, "low": i.quantity.low, "high": i.quantity.high, "unit": i.quantity.unit} for i in live],
         "laid_out_before_cooking": [x.name for x in laid], "last_words": ending[-600:]}
     try:
-        raw = models.ask("vision", HELP, "DATA\n" + json.dumps(data, ensure_ascii=False), RawHelp, max_tokens=1500)
+        raw = models.ask("vision", HELP, "DATA\n" + json.dumps(data, ensure_ascii=False), RawHelp, max_tokens=1500,
+                         about={"for": "help"})
     except Exception as exc:
         log.warning("no kitchen help: %s", type(exc).__name__)
         return None

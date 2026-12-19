@@ -105,7 +105,7 @@ def observe(frame: Callable[[float], bytes], duration: float, last_frame: float,
         try:
             sheet = models.ask("fast", PROMPT, [{"text": task},
                                                 picture(contact_sheet([frame(t) for t in times]))],
-                               RawSheet, max_tokens=900)
+                               RawSheet, max_tokens=900, about={"for": detector, "times": times})
         except Exception as exc:
             log.warning("look failed: %s", type(exc).__name__)
             return None

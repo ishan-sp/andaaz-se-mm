@@ -63,7 +63,7 @@ export function Moving({ picture, size, run = 0, still = false }: { picture: Pic
           pen.drawImage(all, at % across * side, Math.floor(at / across) * side, side, side, 0, 0, sharp, sharp);
           print(label.current, at, size);
           target.hidden = false;
-          image.current!.style.visibility = "hidden";
+          if (image.current) image.current.style.visibility = "hidden";
         }
         if (loop || n < frames) frame = requestAnimationFrame(tick);
       };

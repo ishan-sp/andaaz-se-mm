@@ -37,6 +37,9 @@ tense of an ingredient:
 - earlier: she says it already went in a moment ago (ghee daal diya)
 - afterthought: she remembers something from long before (maine ghee bhi daala tha)
 polarity: not_added if she says to leave it out (cheeni mat daalna), optional if it is a choice, else added.
+takes_back: only when she puts right something she said before. The plain English name of the wrong food (doodh nahi,
+  dahi daala tha: ingredient curd, takes_back milk), or the same ingredient if only its amount was wrong (do nahi,
+  teen chammach ghee: ingredient ghee, takes_back ghee). One mention, for what is right. Otherwise null.
 amount_first, amount_last: the words of an exact number and its unit only (do chammach, paanch minute).
 Leave them empty for vague amounts like thoda sa, itna, andaaz se.
 claimed_low, claimed_high, claimed_unit: that amount in digits, only if amount_first is set.
@@ -81,6 +84,7 @@ def _mention(raw: RawMention, words: list[Word], duration: float) -> Mention | N
                    end=min(max(words[raw.last_word].end, start), duration),
                    quote=said, gloss=gloss,
                    ingredient=name if raw.kind in ("ingredient", "prep") else None, tense=raw.tense, polarity=raw.polarity,
+                   takes_back=canonical(raw.takes_back) if raw.kind == "ingredient" and raw.polarity != "not_added" else None,
                    amount_quote=quote, heard=heard, claimed=claimed)
 
 
@@ -98,7 +102,8 @@ def annotate(words: list[Word], duration: float, models) -> tuple[list[StepSpan]
     def block(a: int) -> RawSpeech | None:
         text = "\n".join(f"{w.i}|{w.text}" for w in words[a:a + BLOCK])
         try:
-            return models.ask("fast", PROMPT, text, RawSpeech, max_tokens=8000)
+            return models.ask("fast", PROMPT, text, RawSpeech, max_tokens=8000,
+                              about={"for": "speech", "words": [a, min(a + BLOCK, len(words)) - 1]})
         except Exception as exc:
             log.warning("speech block failed: %s", type(exc).__name__)
             return None

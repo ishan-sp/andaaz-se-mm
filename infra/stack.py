@@ -27,6 +27,7 @@ EMBED_MODEL = "amazon.titan-embed-image-v1"
 FOUNDATION = ["anthropic.claude-haiku-4-5-20251001-v1:0", "anthropic.claude-sonnet-4-6"]
 ROUTES = [("POST", "/recipes"), ("GET", "/recipes"), ("GET", "/recipes/{id}"),
            ("POST", "/recipes/{id}/process"), ("POST", "/recipes/{id}/answers"), ("GET", "/recipes/{id}/story"),
+          ("GET", "/recipes/{id}/making"),
           ("POST", "/recipes/{id}/edits"), ("POST", "/recipes/{id}/ask"), ("DELETE", "/recipes/{id}"),
            ("POST", "/recipes/{id}/coach"), ("GET", "/measures"), ("PUT", "/measures/{name}")]
 

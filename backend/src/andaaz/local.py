@@ -39,7 +39,7 @@ NO_MODELS = ("The video was prepared, but the paid models are off on this comput
              "recipe here.")
 ROUTES = [(m, re.compile("^" + re.sub(r"\{\w+\}", "([^/]+)", p) + "$"), f"{m} {p}") for m, p in [
     ("POST", "/recipes"), ("GET", "/recipes"), ("GET", "/measures"), ("PUT", "/measures/{name}"),
-    ("GET", "/recipes/{id}"), ("DELETE", "/recipes/{id}"), ("GET", "/recipes/{id}/story"),
+    ("GET", "/recipes/{id}"), ("DELETE", "/recipes/{id}"), ("GET", "/recipes/{id}/story"), ("GET", "/recipes/{id}/making"),
     ("POST", "/recipes/{id}/process"), ("POST", "/recipes/{id}/answers"), ("POST", "/recipes/{id}/edits"),
     ("POST", "/recipes/{id}/ask"),
     ("POST", "/recipes/{id}/coach")]]

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { AskDadi } from "../components/AskDadi";
@@ -11,6 +11,7 @@ import { Offline, Toast } from "../components/Parts";
 import { Player } from "../components/Player";
 import type { PlayerControls } from "../components/Player";
 import { PanPicture } from "../components/Pan";
+import { ViewSwitch } from "../components/ViewSwitch";
 import { deleteRecipe, fixtureEnabled, getRecipe, isSample, sampleRecipeId, startRecipe } from "../lib/api";
 import type { ProcessingStage, RecipeState } from "../lib/api";
 import { toneFor } from "../lib/pantry";
@@ -21,7 +22,9 @@ import type { StoryControls } from "../lib/useStory";
 import { Cook } from "./Cook";
 import { FullVideo } from "./FullVideo";
 
-export type RecipeView = "recipe" | "cook" | "video";
+const HowItWasMade = lazy(() => import("./HowItWasMade").then((m) => ({ default: m.HowItWasMade })));
+
+export type RecipeView = "recipe" | "cook" | "video" | "making";
 
 export function RecipePage({ view = "recipe" }: { view?: RecipeView }) {
   const { id = "" } = useParams();
@@ -51,6 +54,7 @@ export function RecipePage({ view = "recipe" }: { view?: RecipeView }) {
   if (!story) return <Loading />;
   if (view === "cook") return <Cooking key={id} id={id} story={story} controls={controls} />;
   if (view === "video") return <FullVideo key={id} id={id} story={story} controls={controls} />;
+  if (view === "making") return <Suspense fallback={<Loading />}><HowItWasMade key={id} id={id} story={story} /></Suspense>;
   return <Recipe key={id} id={id} story={story} controls={controls} />;
 }
 
@@ -112,6 +116,7 @@ function Recipe({ id, story, controls }: { id: string; story: Story; controls: S
   return (
     <article className="screen recipe-page" style={{ "--tone": toneFor(story) } as React.CSSProperties}>
       <Offline />
+      {story.mode !== "recipe_only" && <ViewSwitch id={id} />}
       <header className={`intro ${video ? "" : "no-video"}`}>
         {video && (
           <Link className="poster" to={cook(true)} aria-label={`Watch the short film of ${title}`}>

@@ -132,12 +132,40 @@ def _heard(mentions: list[Mention], event: Event) -> tuple[Quantity, str | None,
     return amounts[0], also_said(others[0]) if others else None, []
 
 
+def corrected(mentions: list[Mention]) -> tuple[list[Mention], dict[str, str]]:
+    """She sometimes names the wrong food or amount and puts it right later. Her earlier words then mean what she
+    meant, so they still say when it went in. Returns the mentions as meant, and a note for each one changed."""
+    out, notes = [m.model_copy() for m in mentions], {}
+    for fix in sorted((m for m in out if m.takes_back and m.kind == "ingredient"), key=lambda m: m.start):
+        wrong, right = canonical(fix.takes_back), canonical(fix.ingredient)
+        before = [m for m in out if m.kind == "ingredient" and m is not fix and m.start <= fix.start
+                  and canonical(m.ingredient) == wrong]
+        said = [m for m in before if m.polarity != "not_added"]
+        if not said:
+            continue
+        slip = max(said, key=lambda m: m.start)
+        if wrong != right:
+            slip.ingredient, notes[slip.id] = fix.ingredient, f"She said {wrong}, then corrected it to {right}."
+            # "Doodh nahi" belongs to the correction. It is not a rule against milk.
+            for m in out:
+                if m.polarity == "not_added" and canonical(m.ingredient) == wrong and abs(m.start - fix.start) <= NEAR_S:
+                    m.ingredient, m.polarity, m.tense, m.heard = fix.ingredient, "added", fix.tense, None
+        elif slip.heard and fix.heard and slip.heard != fix.heard:
+            notes[slip.id] = f"She first said {show(slip.heard)}, then corrected it to {show(fix.heard)}."
+        if wrong != right:
+            slip.heard = None  # "one litre" was said of the wrong food
+        elif fix.heard:
+            slip.heard = fix.heard
+    return out, notes
+
+
 def _polarity(mentions: list[Mention]) -> str:
     kinds = {m.polarity for m in mentions}
     return "optional" if kinds == {"optional"} else "added"
 
 
 def reconcile(mentions: list[Mention], events: list[Event]) -> list[Item]:
+    mentions, slips = corrected(mentions)
     said = [m for m in mentions if m.kind == "ingredient" and m.polarity != "not_added"]
     denied = [m for m in mentions if m.kind == "ingredient" and m.polarity == "not_added"]
     adds = sorted((e for e in events if e.kind == "add"), key=lambda e: (e.start, e.id))
@@ -156,6 +184,9 @@ def reconcile(mentions: list[Mention], events: list[Event]) -> list[Item]:
             if time_prior(m.tense, gap(m, e)) < 0.1:
                 conflict = conflict or "The words and the video disagree about when."
         name = canonical(ms[0].ingredient) if ms else canonical(e.ingredient)
+        conflict = next((slips[m.id] for m in ms if m.id in slips), conflict)
+        if ms and not conflict and e.confidence >= 0.9 and canonical(e.ingredient) and identity(ms[0], e) == 0.5:
+            conflict = f"She said {name}. In the video it looks more like {canonical(e.ingredient)}."
         items.append(Item(id="", group="matched" if ms else "silent", name=name, start=e.start, end=e.end,
                           mention_ids=[m.id for m in ms], event_ids=[e.id], confidence=e.confidence,
                           polarity=_polarity(ms) if ms else "added", quantity=quantity, conflict=conflict,
@@ -182,7 +213,7 @@ def reconcile(mentions: list[Mention], events: list[Event]) -> list[Item]:
                 home.conflict = home.conflict or also_said(m.heard)
             continue
         items.append(Item(id="", group="unseen", name=name, start=m.start, end=m.end, mention_ids=[m.id],
-                          polarity=m.polarity, quantity=m.heard or Quantity(source="unknown")))
+                          polarity=m.polarity, quantity=m.heard or Quantity(source="unknown"), conflict=slips.get(m.id)))
 
     for m in denied:
         name = canonical(m.ingredient)

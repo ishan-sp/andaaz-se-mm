@@ -103,7 +103,8 @@ def _solve(item: Item, words: list[Word], mentions: dict[str, Mention], events: 
     prompt = (f"{question(item)}\nVideo length {last_frame:.0f}s.\nShe said: {said or 'nothing'}\n"
               f"Candidates: {options or 'none'}{dish(title)}")
     finding = models.ask("vision", PROMPT, prompt, Finding, max_tokens=900,
-                         tools=[look_at_frames, search_frames, read_transcript, list_events])
+                         tools=[look_at_frames, search_frames, read_transcript, list_events],
+                         about={"for": "case", "item": item.name, "group": item.group, "start": item.start, "question": question(item)})
     if finding.verdict != "found":
         return (finding, []) if shown else None  # it may not deny what it never looked at
     if finding.start is None or finding.end is None or finding.confidence < SURE:

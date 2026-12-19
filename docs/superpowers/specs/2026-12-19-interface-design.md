@@ -9,6 +9,7 @@
 3. **The recipe** (`/recipes/:id`). What we made, and how we helped: what she said, what we estimated from the video, what is missing. Then the ingredients with amounts, and Start cooking.
 4. **Cooking** (`/recipes/:id/cook`). A guided video that fills the screen. Each step plays its own part of the short film with the amount shown as it goes in, then waits. Her tips, the flame, what to look for and timers appear with their step. With Keep playing (`?auto=1`) it is the short film.
 5. **The full video** (`/recipes/:id/video`). The timeline and every correction. Most people never need it.
+   **How it was made** (`/recipes/:id/making`), behind the Recipe / How it was made switch. Ten parts, one stage. The video's own frames fly from one arrangement to the next. Model answers are one tap away.
 
 ## Rules
 

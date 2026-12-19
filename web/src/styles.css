@@ -444,7 +444,34 @@ dialog.sheet::backdrop { background: rgb(29 22 19 / 0.5); }
 .stages .current { color: var(--ink); font-weight: 620; }
 .stages .current .dot { border-color: var(--carrot); box-shadow: inset 0 0 0 4px var(--paper); background: var(--carrot); animation: breathe 1.6s ease-in-out infinite alternate; }
 @keyframes breathe { to { box-shadow: inset 0 0 0 7px var(--paper); } }
-.measure-list > div { display: flex; justify-content: space-between; gap: 0.75rem; border-top: 1px solid var(--line); padding-block: 0.7rem; }
+.measures > header { display: flex; align-items: flex-start; gap: 0.6rem; margin-bottom: 2.2rem; }
+.measures > header .round { margin: 0.35rem 0 0 -0.7rem; }
+.measures h1 { font-size: clamp(2.2rem, 4.6vw, 3.4rem); }
+.measures .lede { margin-top: 0.7rem; }
+.measure-table { display: grid; gap: 2rem; align-items: start; }
+.vessels { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 0.9rem; }
+.vessels li > * { display: grid; justify-items: center; width: 100%; height: 100%; padding: 1rem 0.8rem 1.1rem; border-radius: 1.6rem; background: var(--sunk); text-align: center; line-height: 1.25; transition: background-color 180ms; }
+.vessels button { cursor: pointer; }
+.vessels button:hover { background: var(--brass-soft); }
+.vessels .standard > div { background: none; box-shadow: inset 0 0 0 1.5px var(--line); }
+.vessels .standard .vessel { filter: grayscale(1) opacity(0.6); }
+.vessels strong { margin-top: 0.8rem; font-size: 1.15rem; text-transform: capitalize; }
+.vessels .standard strong { text-transform: none; }
+.vessels small { margin-top: 0.15rem; color: var(--muted); font-size: 0.88rem; }
+.vessel { display: block; width: 100%; max-width: 10rem; height: auto; overflow: visible; }
+.vessel g { transition: transform 420ms var(--out); }
+.measures form { display: grid; gap: 1rem; padding: 1.6rem; border-radius: 1.8rem; box-shadow: inset 0 0 0 1px var(--line); }
+.measures form .quiet { margin-top: -0.6rem; }
+.measures form .quiet:empty { display: none; }
+.measures form [role="status"] { margin: 0; }
+.measure-fields { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 0.8rem; }
+.measure-preview { display: grid; grid-template-columns: 8rem minmax(0, 1fr); align-items: center; gap: 1rem; padding: 0.6rem 1.2rem 0.6rem 0.6rem; border-radius: 1.2rem; background: var(--sunk); }
+.view-switch { position: relative; display: grid; grid-template-columns: 1fr 1.45fr; width: min(100%, 21rem); padding: 4px; border-radius: 2rem; background: var(--sunk); view-transition-name: view-switch; }
+.view-switch::before { content: ""; position: absolute; inset: 4px auto 4px 4px; width: calc((100% - 8px) / 2.45); border-radius: 2rem; background: var(--paper); box-shadow: 0 1px 5px var(--shade); }
+.view-switch.made::before { left: calc(4px + (100% - 8px) / 2.45); width: calc((100% - 8px) * 1.45 / 2.45); }
+.view-switch a { position: relative; display: grid; place-content: center; min-height: 44px; padding-inline: 0.6rem; border-radius: 2rem; font-weight: 560; color: var(--muted); white-space: nowrap; }
+.view-switch a:hover, .view-switch [aria-current] { color: var(--ink); }
+.recipe-page > .view-switch { margin: -0.6rem 0 1.4rem auto; }
 .library-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem; margin-bottom: 1.6rem; }
 .library-head .field { width: min(100%, 18rem); }
 .dishes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 1.4rem; }
@@ -505,6 +532,7 @@ dialog.sheet::backdrop { background: rgb(29 22 19 / 0.5); }
   .recording-video .drop .pan-picture { width: 24rem; margin-block: -7rem -1rem; }
   .recording-video .drop video { max-height: 24rem; max-width: 100%; }
   .library-more { grid-template-columns: 1.15fr 1fr; }
+  .measure-table { grid-template-columns: minmax(0, 1fr) minmax(0, 25rem); gap: 2.4rem; }
   .whole .moments { max-height: 62svh; overflow-y: auto; overscroll-behavior: contain; margin-right: -0.6rem; padding-right: 0.6rem; scrollbar-width: thin; }
   .intro:not(.no-video) { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
   .recipe { display: grid; grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); gap: 2.6rem; }

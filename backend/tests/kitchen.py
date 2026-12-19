@@ -36,20 +36,24 @@ class FakeModels:
 
     def __init__(self, speech=None, sheet=None, finding=None, amount=None, recipe=None):
         self.handlers = {RawSpeech: speech, RawSheet: sheet, Finding: finding, RawAmount: amount, RawRecipe: recipe}
-        self.calls, self.lock, self.budget = [], threading.Lock(), None
+        self.asked, self.calls, self.lock, self.budget = [], [], threading.Lock(), None
 
     def __call__(self, cap, seconds_left):  # a stage asks for its own gateway
-        self.budget = Budget(cap)
+        self.budget, self.calls = Budget(cap), []
         return self
 
-    def ask(self, role, system, prompt, schema, *, tools=(), max_tokens=0):
+    def ask(self, role, system, prompt, schema, *, tools=(), max_tokens=0, about=None):
         with self.lock:
-            self.calls.append(schema.__name__)
+            self.asked.append(schema.__name__)
         handler = self.handlers[schema]
         if handler is None:
             raise RuntimeError("model down")
         answer = handler(prompt, {t.tool_name: t for t in tools})
-        return schema.model_validate(answer)
+        answer = schema.model_validate(answer)
+        with self.lock:  # what the real gateway keeps
+            self.calls.append({**about, "role": role, "at": len(self.calls), "seconds": 1, "cost": 0.001, "tokens": [1000, 100],
+                               "tools": [], "answer": answer.model_dump(mode="json", exclude_none=True)})
+        return answer
 
     def embed(self, *, image=None, text=None):
         return [1.0, 0.0, 0.5]

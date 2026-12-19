@@ -41,7 +41,8 @@ def timeline() -> Timeline:
          "Pour the milk slowly, or it will split."),
         (66, "aadha cup cheeni", "ingredient", "sugar", "now", "added", _said(0.5, "cup")),
         (69, "nahi paun cup cheeni", "ingredient", "sugar", "now", "added", _said(0.75, "cup")),
-        (80, "thoda sa elaichi", "ingredient", "cardamom", "now", "added", None),
+        (77, "ab thodi dalchini", "ingredient", "cinnamon", "upcoming", "added", None),
+        (80, "nahi thoda sa elaichi", "ingredient", "cardamom", "now", "added", None),
         (88, "ek chammach ghee aur", "ingredient", "ghee", "now", "added", _said(1, "tbsp")),
         (96, "kaju chaho to daalo", "ingredient", "cashew", "now", "optional", None),
         (104, "namak mat daalna", "ingredient", "salt", "now", "not_added", None),
@@ -55,7 +56,8 @@ def timeline() -> Timeline:
         if kind:
             mentions.append(Mention(id=f"m{n}", kind=kind, first_word=first, last_word=len(words) - 1, start=t,
                                     end=words[-1].end, quote=text, ingredient=name, tense=tense, polarity=polarity,
-                                    **{"gloss" if isinstance(heard, str) else "heard": heard}))
+                                    **{"gloss" if isinstance(heard, str) else "heard": heard},
+                                    takes_back="cinnamon" if name == "cardamom" else None))
     marks = [next(w.i for w in words if w.start >= t) for t in (0, 20, 44, 66, 88)]
     spans = [StepSpan(id="x", first_word=a, last_word=b - 1) for a, b in zip(marks, [*marks[1:], len(words)])]
 

@@ -114,7 +114,22 @@ def test_answers_teach_what_her_words_mean(ready):
     q = next(x for x in story(ready)["questions"] if "cardamom" in x["prompt"])
     send(0, "key-00001", "answer", answer={"questionId": q["id"], "low": 1, "unit": "pinch"})
     rows = [i for i in table.scan()["Items"] if i["SK"].startswith("CAL#")]
-    assert len(rows) == 1 and rows[0]["SK"] == "CAL#thoda-sa-elaichi#cardamom" and rows[0]["PK"] == "USER#user-a"
+    assert len(rows) == 1 and rows[0]["SK"] == "CAL#nahi-thoda-sa-elaichi#cardamom" and rows[0]["PK"] == "USER#user-a"
+
+
+def test_how_it_was_made_is_the_owners_alone_and_old_recipes_still_show_something(ready):
+    request, _, s3, rid, _ = ready
+    from tests.kitchen import jpeg
+    prefix = f"work/user-a/{rid}"
+    for t in range(0, sample.SECONDS * 1000, 500):
+        s3.put_object(Bucket=BUCKET, Key=f"{prefix}/frames/{t:09d}.jpg", Body=jpeg())
+    status, made = request("GET /recipes/{id}/making", rid)
+    assert status == 200 and not made["recorded"] and made["calls"] == [] and made["pairs"]
+    assert made["image"].startswith("data:image/jpeg;base64,") and len(made["frames"]["times"]) <= 96
+    s3.put_object(Bucket=BUCKET, Key=f"{prefix}/making.json", Body=b'{"recorded": true}')
+    made = request("GET /recipes/{id}/making", rid)[1]
+    assert made["recorded"] and f"{prefix}/making.jpg" in made["image"]
+    assert request("GET /recipes/{id}/making", rid, sub="user-b")[0] == 404
 
 
 def test_the_old_answers_route_goes_through_the_same_code(ready):

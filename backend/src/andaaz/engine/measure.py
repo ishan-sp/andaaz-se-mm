@@ -29,22 +29,35 @@ def _pictures(frame: Callable[[float], bytes], times: list[float]) -> list[dict]
     return [part for t in times for part in ({"text": f"t={t}s"}, picture(frame(t)))]
 
 
+def refusal(raw: RawAmount, measures: dict[str, float]) -> str | None:
+    """Why an estimate is not good enough to show. None if it is."""
+    if not raw.visible:
+        return "The amount itself can't be seen."
+    if raw.confidence < SURE:
+        return "The model was not sure enough."
+    if not raw.scale_reference:
+        return "There was nothing of known size to judge it against."
+    if raw.low is None or raw.high is None or not 0 < raw.low <= raw.high or not raw.unit:
+        return "The answer was not a usable amount."
+    if raw.high > raw.low * 5:
+        return "The range was too wide to be useful."
+    unit = raw.unit.strip().lower()
+    if unit not in measures and (unit_name(unit) is None or unit_name(unit) in TIME_UNITS):
+        return "The unit is not a kitchen measure."
+    return None
+
+
 def accept(raw: RawAmount, measures: dict[str, float]) -> Quantity:
     """Code decides whether an estimate is good enough to show."""
-    unknown = Quantity(source="unknown")
-    if not raw.visible or raw.confidence < SURE or not raw.scale_reference or not raw.unit:
-        return unknown
-    if raw.low is None or raw.high is None or not 0 < raw.low <= raw.high or raw.high > raw.low * 5:
-        return unknown  # a range that wide says nothing
+    if refusal(raw, measures):
+        return Quantity(source="unknown")
     unit = raw.unit.strip().lower()
     unit = unit if unit in measures else unit_name(unit)
-    if unit is None or unit in TIME_UNITS:
-        return unknown
     low, high = raw.low, raw.high
     if low == high and unit != "pieces":  # nobody can see an exact amount
         low, high = low * 0.8, high * 1.25
     low, high = round(low, 2), round(high, 2)
-    return Quantity(source="seen", low=low, high=high, unit=unit) if low > 0 else unknown
+    return Quantity(source="seen", low=low, high=high, unit=unit) if low > 0 else Quantity(source="unknown")
 
 
 def measure(items: list[Item], mentions: list[Mention], events: list[Event], frame: Callable[[float], bytes],
@@ -94,7 +107,8 @@ def measure(items: list[Item], mentions: list[Mention], events: list[Event], fra
                 f"\nHer measures in ml: {measures or 'none'}{past}")
         try:
             raw = models.ask("vision", PROMPT, [{"text": text}, *_pictures(frame, times)], RawAmount,
-                             tools=[look_at_frames], max_tokens=700)
+                             tools=[look_at_frames], max_tokens=700,
+                             about={"for": "amount", "item": item.id, "name": item.name, "times": times})
         except Exception as exc:
             log.warning("amount not read: %s", type(exc).__name__)
             return None

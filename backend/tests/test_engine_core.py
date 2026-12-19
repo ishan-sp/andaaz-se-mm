@@ -277,3 +277,47 @@ def test_the_short_film_keeps_every_change_of_the_flame(tl):
     flame = event("e9", 44, name=None, kind="heat")
     cuts = TimelineView(tl.model_copy(update={"events": [*tl.events, flame]})).edit_list("compact").cuts
     assert any(c.start <= 44 <= c.end for c in cuts)
+
+
+# --- she puts herself right ----------------------------------------------------------------
+
+def _said(n, t, name, tense="now", **extra):
+    return Mention(id=f"m{n}", kind="ingredient", first_word=n, last_word=n, start=t, end=t + 1, quote=name,
+                   ingredient=name, tense=tense, **extra)
+
+
+def _seen(n, t, name, confidence=0.95):
+    return Event(id=f"e{n}", kind="add", start=t, end=t + 2, ingredient=name, confidence=confidence)
+
+
+@pytest.mark.parametrize("seen", ["yogurt", "milk"])
+def test_milk_that_was_really_curd_is_one_ingredient(seen):
+    said = [_said(1, 10, "milk"), _said(2, 60, "milk", "afterthought", polarity="not_added"),
+            _said(3, 61, "curd", "afterthought", takes_back="milk")]
+    items = reconcile(said, [_seen(1, 10, seen)])
+    assert [(i.name, i.start, i.included) for i in items] == [("yogurt", 10, True)]
+    assert items[0].conflict == "She said milk, then corrected it to yogurt."
+
+
+def test_a_slip_does_not_lend_its_amount_to_the_right_food():
+    litre = Quantity(source="heard", low=1, high=1, unit="litre")
+    item, = reconcile([_said(1, 10, "milk", heard=litre), _said(2, 60, "curd", takes_back="milk")], [_seen(1, 10, "yogurt")])
+    assert item.name == "yogurt" and item.quantity.source == "unknown"
+
+
+def test_a_corrected_amount_wins_without_a_question():
+    two, three = (Quantity(source="heard", low=n, high=n, unit="tbsp") for n in (2, 3))
+    item, = reconcile([_said(1, 10, "ghee", heard=two), _said(2, 14, "ghee", takes_back="ghee", heard=three)],
+                      [_seen(1, 11, "ghee")])
+    assert item.quantity == three and not item.heard_options and "then corrected it to 3 tbsp" in item.conflict
+
+
+def test_what_she_forgot_to_say_joins_the_moment_it_went_in():
+    items = reconcile([_said(1, 10, "carrot"), _said(2, 80, "milk", "afterthought")],
+                      [_seen(1, 10, "carrot"), _seen(2, 30, "milk")])
+    assert [(i.name, i.start, i.group) for i in items] == [("carrot", 10, "matched"), ("milk", 30, "matched")]
+
+
+def test_saying_milk_while_pouring_curd_is_pointed_out():
+    item, = reconcile([_said(1, 10, "milk")], [_seen(1, 10, "yogurt")])
+    assert item.conflict == "She said milk. In the video it looks more like yogurt."

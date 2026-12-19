@@ -35,6 +35,7 @@ class RawMention(BaseModel):
     claimed_low: float | None = None
     claimed_high: float | None = None
     claimed_unit: str | None = None
+    takes_back: str | None = Field(None, description="the food she named by mistake and now corrects, in plain English")
     gloss: str | None = Field(None, description="tip, heat, prep, tool and serves only: her meaning in plain English")
 
 
@@ -144,6 +145,7 @@ class Mention(BaseModel):
     polarity: Polarity = "added"
     amount_quote: str | None = None
     heard: Quantity | None = None  # parsed by code from amount_quote
+    takes_back: str | None = None  # an earlier name, or this same one if only the amount was wrong
     claimed: Quantity | None = None  # the model's reading when code cannot check it; only pre-fills a question
     gloss: str | None = None  # her tip, heat, preparation, tool or number of people, in English
 

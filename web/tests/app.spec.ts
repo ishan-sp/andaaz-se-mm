@@ -252,3 +252,24 @@ test("the box proposes a fix, and only a tap applies it", async ({ page }) => {
   expect(sent).toMatchObject([{ action: "correct", correction: change }]);
   await expect(page.getByRole("searchbox")).toHaveValue("");
 });
+
+test("a switch shows how the recipe was made, with the model's answers one tap away", async ({ page }) => {
+  await page.goto("/recipes/sample");
+  await page.getByRole("link", { name: "How it was made" }).click();
+  await expect(page.getByRole("heading", { name: "Take it apart" })).toBeVisible();
+  await expect(page.getByText("written by hand")).toBeVisible(); // the example never passes for a real run
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByText("She said cinnamon first. Her earlier words now mean cardamom.")).toBeVisible();
+  for (const part of ["Watch", "Remember", "Match", "Look again", "Measure", "Write and check", "Cut the film", "The whole run"]) {
+    await page.getByRole("button", { name: part, exact: true }).first().click();
+    await expect(page.getByRole("heading", { name: part })).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Look again", exact: true }).click();
+  await page.getByRole("button", { name: "See all 4 answers" }).click();
+  await page.locator(".raw summary").last().click();
+  await expect(page.getByText("search_frames(")).toBeVisible();
+  await page.keyboard.press("Escape");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole("link", { name: "Recipe", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "What you need" })).toBeVisible();
+});

@@ -41,9 +41,11 @@ class Budget:
 class Models:
     def __init__(self, cap: float, seconds_left: Callable[[], float] = lambda: 1e9):
         self.budget, self.seconds_left, self._bedrock = Budget(cap), seconds_left, None
+        self.calls, self.began = [], time.monotonic()  # what was asked and answered, for "How it was made"
 
-    def ask(self, role: str, system: str, prompt, schema, *, tools=(), max_tokens: int = 1500):
-        """One structured answer. Raises OutOfBudget or OutOfTime before starting, never halfway."""
+    def ask(self, role: str, system: str, prompt, schema, *, tools=(), max_tokens: int = 1500, about: dict | None = None):
+        """One structured answer. Raises OutOfBudget or OutOfTime before starting, never halfway. `about` says what
+        the call was for, and is kept with it."""
         from strands import Agent
 
         if self.seconds_left() < 60:
@@ -53,14 +55,23 @@ class Models:
         self.budget.hold(held)
         agent = Agent(model=(fast if role == "fast" else vision)(max_tokens=max_tokens), system_prompt=system,
                       tools=list(tools), callback_handler=None)
+        call = {**(about or {}), "role": role, "at": round(time.monotonic() - self.began, 2), "answer": None}
         try:
             answer = agent(prompt, structured_output_model=schema).structured_output
             if answer is None:
                 raise ValueError("the model gave no structured answer")
+            call["answer"] = answer.model_dump(mode="json", exclude_none=True)
             return answer
+        except Exception as exc:
+            call["failed"] = type(exc).__name__
+            raise
         finally:  # a failed call still costs money
             used = agent.event_loop_metrics.accumulated_usage
-            self.budget.settle(held, (used["inputTokens"] * price_in + used["outputTokens"] * price_out) / 1e6)
+            cost = (used["inputTokens"] * price_in + used["outputTokens"] * price_out) / 1e6
+            self.budget.settle(held, cost)
+            self.calls.append(call | {
+                "seconds": round(time.monotonic() - self.began - call["at"], 2), "cost": round(cost, 5),
+                "tokens": [used["inputTokens"], used["outputTokens"]], "tools": tools_used(agent, schema.__name__)})
 
     def embed(self, *, image: bytes | None = None, text: str | None = None) -> list[float]:
         if self.seconds_left() < 60:
@@ -82,6 +93,19 @@ class Models:
             return json.loads(reply["body"].read())["embedding"]
         finally:
             self.budget.settle(EMBED_PRICE, EMBED_PRICE)
+
+
+def tools_used(agent, final: str) -> list[dict]:
+    """Each tool the agent chose, what it passed in and the text that came back, in order."""
+    used, replies = [], {}
+    for message in getattr(agent, "messages", None) or []:
+        for part in message.get("content", []):
+            if "toolUse" in part and part["toolUse"]["name"] != final:
+                used.append(part["toolUse"])
+            elif "toolResult" in part:
+                text = " ".join(c["text"] for c in part["toolResult"].get("content", []) if "text" in c)
+                replies[part["toolResult"]["toolUseId"]] = text[:400]
+    return [{"name": u["name"], "input": u["input"], "result": replies.get(u["toolUseId"], "")} for u in used]
 
 
 def clock(limit_ms: Callable[[], int] | None = None) -> Callable[[], float]:

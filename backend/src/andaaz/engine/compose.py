@@ -36,7 +36,8 @@ def compose(title: str, plans: list[audit.StepPlan], items: list[Item], mentions
     for _ in range(1 + REVISIONS):
         again = "\nFix these problems from your last attempt: " + "; ".join(problems[:12]) if problems else ""
         try:
-            raw = models.ask("vision", PROMPT, prompt + again, RawRecipe, max_tokens=6000)
+            raw = models.ask("vision", PROMPT, prompt + again, RawRecipe, max_tokens=6000,
+                             about={"for": "steps", "fix": problems[:12]})
         except Exception as exc:  # including a spent budget: the plain version costs nothing
             log.warning("writing failed: %s", type(exc).__name__)
             break

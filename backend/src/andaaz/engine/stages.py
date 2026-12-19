@@ -12,7 +12,7 @@ from botocore.exceptions import ClientError
 from ..agents.models import FAST_DEFAULT, VISION_DEFAULT
 from ..contracts import Quantity, StepSpan, Word
 from ..transcript import frame_name, parse_words
-from . import audit, questions, signals
+from . import audit, making, questions, signals
 from .annotate import annotate
 from .compose import compose, typical
 from .contracts import Coverage, Event, Gap, Item, Laid, Mention, Moment, Rejected, Timeline
@@ -26,7 +26,7 @@ from .reconcile import reconcile
 from .view import TimelineView
 
 log = logging.getLogger(__name__)
-ENGINE = "2.1"  # change this when a stage would answer differently, so old results are not reused
+ENGINE = "2.2"  # change this when a stage would answer differently, so old results are not reused
 # Dollars per stage. Together they are the most one run can cost.
 CAPS = {"speech": 0.25, "vision": 0.85, "resolve": 0.40, "measure": 0.60, "compose": 0.40}
 
@@ -100,6 +100,7 @@ def _stage(name: str):
             result = fn(ctx, models)
             result["cost_usd"] = round(models.budget.spent, 5)
             result["seconds"] = round(time.monotonic() - began, 2)
+            result["calls"] = models.calls
             ctx.files.write(f"{ctx.files.run}/{name}.json", json.dumps(result, ensure_ascii=False).encode())
             log.warning(json.dumps({"stage": name, "recipeId": ctx.event["recipeId"], "cost_usd": result["cost_usd"],
                                     "seconds": result["seconds"]}))  # warning level, or Lambda hides it
@@ -161,6 +162,7 @@ def amounts(ctx: Run, models) -> dict:
 
 @_stage("compose")
 def write(ctx: Run, models) -> dict:
+    began = time.monotonic()
     said, seen = ctx.files.load("speech"), ctx.files.load("vision")
     got, measured = ctx.files.load("resolve"), ctx.files.load("measure")
     words, mentions = ctx.words(), _read(Mention, (said or {}).get("mentions", []))
@@ -189,8 +191,24 @@ def write(ctx: Run, models) -> dict:
     tl.help = kitchen_help(tl.title, [(s.id, s.instruction) for s in TimelineView(tl).steps().values()], tl.items,
                            laid, " ".join(w.text for w in words[-60:]), models) if tl.steps else None
     tl.coverage.cost_usd["compose"] = round(models.budget.spent, 5)
+    tl.coverage.seconds["compose"] = round(time.monotonic() - began, 2)
     ctx.files.write("timeline.json", tl.model_dump_json().encode())
+    keep_making(ctx, tl, parts | {"compose": {"calls": models.calls, "seconds": tl.coverage.seconds["compose"],
+                                              "cost_usd": tl.coverage.cost_usd["compose"]}})
     return {"mode": tl.mode, "partial": tl.coverage.partial}
+
+
+def keep_making(ctx: Run, tl: Timeline, parts: dict[str, dict]) -> None:
+    """Saves how this recipe was made, next to it. It is for showing, so it may never fail the recipe."""
+    try:
+        data = ctx.files.read(f"{ctx.files.run}/index.npz")
+        sig = json.loads(ctx.files.read("signals.json") or b"{}")
+        made = making.build(tl, sig, parts, FrameIndex.load(data) if data else None, ctx.measures)
+        picture, made["frames"] = making.storyboard(ctx.files.frame, making.frame_times(made, ctx.last_frame))
+        ctx.files.write("making.jpg", picture)
+        ctx.files.write("making.json", json.dumps(made, ensure_ascii=False).encode())
+    except Exception as exc:
+        log.warning("how it was made was not kept: %s", type(exc).__name__)
 
 
 ORDER = {"speech": speech, "vision": vision, "resolve": resolve, "measure": amounts, "compose": write}

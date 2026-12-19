@@ -226,6 +226,43 @@ def timeline_of(item: dict, sub: str, recipe_id: str, s3, bucket: str) -> Timeli
         return None
 
 
+def how_it_was_made(item: dict, sub: str, recipe_id: str, s3, bucket: str) -> dict:
+    """What the engine did to this video. Recipes made before this was kept show what can be worked out again."""
+    from ..engine import making  # it draws pictures, which no other request needs
+
+    prefix = f"work/{sub}/{recipe_id}"
+
+    def read(path: str) -> bytes | None:
+        try:
+            with s3.get_object(Bucket=bucket, Key=f"{prefix}/{path}")["Body"] as data:
+                return data.read()
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] in ("NoSuchKey", "404"):
+                return None
+            raise
+
+    if saved := read("making.json"):
+        made = json.loads(saved)
+        made["image"] = s3.generate_presigned_url(
+            "get_object", Params={"Bucket": bucket, "Key": f"{prefix}/making.jpg"}, ExpiresIn=LINK_S)
+        return made
+    tl = timeline_of({**item, "edits": "[]", "revision": 0}, sub, recipe_id, s3, bucket)
+    if tl is None:
+        raise RequestError(404, "The recording is no longer kept, so there is nothing left to show.")
+    made = making.build(tl, json.loads(read("signals.json") or b"{}"))
+
+    def frame(t: float) -> bytes:
+        data = read(f"frames/{frame_name(t)}")
+        if data is None:
+            raise FileNotFoundError
+        return data
+
+    last = max(0.0, (int(tl.duration * 2) - 1) / 2)
+    picture, made["frames"] = making.storyboard(frame, making.frame_times(made, last, 96))
+    made["image"] = "data:image/jpeg;base64," + base64.b64encode(picture).decode()
+    return made
+
+
 def exists(s3, bucket: str, key: str) -> bool:
     try:
         s3.head_object(Bucket=bucket, Key=key)
@@ -298,8 +335,10 @@ def learn(tl: Timeline, sub: str, store: RecipeStore) -> None:
     item = next((i for i in tl.items if last and last.op == "set_amount" and i.id == last.item_id), None)
     if item is None or not item.name:
         return
+    # What she named by mistake and took back says nothing about the right food.
+    slips = {m.takes_back for m in tl.mentions if m.id in item.mention_ids} - {item.name}
     for m in tl.mentions:
-        if m.id in item.mention_ids and m.heard is None and m.ingredient:
+        if m.id in item.mention_ids and m.heard is None and m.ingredient and m.ingredient not in slips:
             try:
                 corrections.learn(store.table, sub, m.quote, item.name, item.quantity)
             except (ClientError, BotoCoreError, corrections.CorrectionError) as exc:
@@ -462,6 +501,10 @@ def dispatch(event: dict, store: RecipeStore, s3, bucket: str, sfn, arn: str) ->
                 raise Conflict
             tl = timeline_of(item, sub, recipe_id, s3, bucket)
             return response(200, tell(item, tl, sub, recipe_id, store, s3, bucket))
+        if route == "GET /recipes/{id}/making":
+            if item["status"] != "READY":
+                raise Conflict
+            return response(200, how_it_was_made(item, sub, recipe_id, s3, bucket))
         if route == "POST /recipes/{id}/ask":
             return ask(event, item, sub, recipe_id, store, s3, bucket)
         if route == "POST /recipes/{id}/edits":

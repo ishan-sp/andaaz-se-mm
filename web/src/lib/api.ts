@@ -1,3 +1,4 @@
+import type { Making } from "./making";
 import type { Change, Reply, Story } from "./story";
 
 /** Always the illustrated sample, with or without the service. It opens without signing in. */
@@ -143,6 +144,14 @@ async function sample(): Promise<Story> {
 export async function getStory(id: string): Promise<Story> {
   if (fixtureEnabled || isSample(id)) return (await import("./sandbox")).sandboxStory(await sample());
   return request<Story>(`${recipePath(id)}/story`);
+}
+
+/** What the engine did to this video. The sample's is written by `python -m andaaz.sample_making`. */
+export async function getMaking(id: string): Promise<Making> {
+  if (!fixtureEnabled && !isSample(id)) return request<Making>(`${recipePath(id)}/making`);
+  const reply = await fetch("/sample/making.json");
+  if (!reply.ok) throw new Error("The example couldn’t be opened. Try again.");
+  return { ...await reply.json() as Making, image: "/sample/making.jpg" };
 }
 
 export async function askRecipe(id: string, text: string, at: number): Promise<Reply> {

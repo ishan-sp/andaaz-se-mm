@@ -53,6 +53,15 @@ One box finds, answers and fixes: "when does the milk go in?", "can I use butter
 common cases for free; a small model reads the rest. It can only suggest edits the app already has, and nothing changes
 until a person accepts it.
 
+**How it was made.** Every recipe has a second side. It shows what the engine did to that video, on the video's own frames:
+her words and what each was read as, the contact sheets the model saw, the frames placed by their Titan embeddings, the
+score of every pairing of words and moments, the tools the agent chose and what they returned, each refused estimate and
+why, the drafts the checker sent back, the cuts, and every call with its time and cost. The engine records this as it
+works (`engine/making.py`). In the public sample the video is an illustration, so its model answers are written by hand,
+and the page says so.
+
+She also puts herself right: "milk... no, I added curd" becomes one ingredient, at the moment it went in, with a note.
+
 The start page and a sample recipe are open to everyone. The sample can be changed freely, and changes stay in the browser
 tab. Its video is an illustration [rendered in Blender](web/art/README.md), not footage. On the recipe page the text follows
 the video, pointing at an ingredient shows its moments on the timeline, and dragging corrects them.

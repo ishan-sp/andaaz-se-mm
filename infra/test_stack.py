@@ -62,7 +62,7 @@ def test_state_machine_runs_the_pipeline_with_a_time_limit_and_a_failure_path(te
 
 def test_every_recipe_route_exists_and_the_health_placeholder_is_gone(template):
     keys = {r["Properties"]["RouteKey"] for r in template.find_resources("AWS::ApiGatewayV2::Route").values()}
-    assert keys == {"GET /recipes/{id}/story", "POST /recipes/{id}/edits",
+    assert keys == {"GET /recipes/{id}/story", "GET /recipes/{id}/making", "POST /recipes/{id}/edits",
                     "POST /recipes/{id}/ask", "POST /recipes", "GET /recipes", "GET /recipes/{id}", "POST /recipes/{id}/process",
                     "POST /recipes/{id}/answers", "DELETE /recipes/{id}", "POST /recipes/{id}/coach",
                     "GET /measures", "PUT /measures/{name}"}

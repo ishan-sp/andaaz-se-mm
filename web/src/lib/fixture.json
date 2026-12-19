@@ -330,10 +330,11 @@
    "status": "ask",
    "optional": false,
    "step_id": "s4",
-   "why": "She said it and the video shows it. The amount is not known yet.",
-   "note": null,
+   "why": "She said it and the video shows it. The amount is not known yet. She said cinnamon, then corrected it to cardamom.",
+   "note": "She said cinnamon, then corrected it to cardamom.",
    "quotes": [
-    "thoda sa elaichi"
+    "ab thodi dalchini",
+    "nahi thoda sa elaichi"
    ],
    "frames": [
     81.0,
@@ -346,7 +347,7 @@
     "unit": "tsp"
    },
    "millilitres": null,
-   "search": "cardamom elaichi thoda sa"
+   "search": "cardamom elaichi ab thodi dalchini nahi thoda sa"
   },
   {
    "id": "i8",
@@ -1183,9 +1184,14 @@
    "text": "nahi paun cup cheeni"
   },
   {
+   "start": 77.0,
+   "end": 78.30000000000001,
+   "text": "ab thodi dalchini"
+  },
+  {
    "start": 80.0,
-   "end": 81.30000000000001,
-   "text": "thoda sa elaichi"
+   "end": 81.75,
+   "text": "nahi thoda sa elaichi"
   },
   {
    "start": 88.0,

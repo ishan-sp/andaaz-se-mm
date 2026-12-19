@@ -123,6 +123,7 @@ All routes need a Cognito JWT.
 | `POST /recipes/{id}/process` | none | `202`; `409` if already running |
 | `GET /recipes` | | list |
 | `GET /recipes/{id}` | | status, recipe, signed proxy and frame URLs |
+| `GET /recipes/{id}/making` | | what the engine did: calls, scores, frames |
 | `POST /recipes/{id}/answers` | `{questionId, low, high, unit, version}` | updated recipe; `409` if version is stale |
 | `POST /recipes/{id}/coach` (P1) | `{stepId, imageBase64}` | `{verdict, advice}` |
 | `DELETE /recipes/{id}` | | removes S3 objects and the item |

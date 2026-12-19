@@ -90,6 +90,7 @@ function App() {
           <Route path="/recipes/:id" element={<AnyRecipe />} />
           <Route path="/recipes/:id/cook" element={<AnyRecipe view="cook" />} />
           <Route path="/recipes/:id/video" element={<AnyRecipe view="video" />} />
+          <Route path="/recipes/:id/making" element={<AnyRecipe view="making" />} />
           <Route path="*" element={
             <section className="narrow screen block">
               <h1>Page not found</h1>

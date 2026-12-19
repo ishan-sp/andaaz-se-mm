@@ -94,7 +94,7 @@ def test_nothing_visible_falls_back_to_the_words():
 def test_a_dark_video_is_not_sent_to_the_model():
     models = FakeModels(**GOOD)
     tl, *_ = run(models, words=WORDS, shade=2)
-    assert "RawSheet" not in models.calls and tl.mode == "speech_only"
+    assert "RawSheet" not in models.asked and tl.mode == "speech_only"
     assert tl.coverage.partial and tl.coverage.gaps[0].reason == "Too dark to see."
 
 
@@ -130,11 +130,11 @@ def test_a_video_without_cooking_is_turned_down_in_plain_words():
 def test_a_retry_pays_only_for_what_is_missing():
     models = FakeModels(**GOOD)
     first, ctx, s3 = run(models, words=WORDS)
-    done = len(models.calls)
-    assert stages.run_all(ctx) == first and len(models.calls) == done
+    done = len(models.asked)
+    assert stages.run_all(ctx) == first and len(models.asked) == done
     del s3.files[f"{ctx.files.base}/{ctx.files.run}/compose.json"]
     stages.run_all(ctx)
-    assert models.calls[done:] == ["RawRecipe", "RawHelp"]
+    assert models.asked[done:] == ["RawRecipe", "RawHelp"]
 
 
 def test_a_new_upload_or_language_does_not_reuse_old_results():
@@ -170,7 +170,7 @@ def test_a_writer_that_invents_amounts_is_replaced_by_code():
 
     models = FakeModels(**{**GOOD, "recipe": liar})
     tl, *_ = run(models, words=WORDS)
-    assert models.calls.count("RawRecipe") == 3
+    assert models.asked.count("RawRecipe") == 3
     assert "water" not in TimelineView(tl).recipe().model_dump_json()
 
 

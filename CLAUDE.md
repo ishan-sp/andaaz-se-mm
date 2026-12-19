@@ -24,6 +24,7 @@ The engine replaced `pipeline.py`, `verify.py` and `agents/{cues,gesture,compose
 Screens read one document, the Story (`engine/story.py`, mirrored by `web/src/lib/story.ts`: change both together). Changes go through `POST /recipes/{id}/edits` and `engine/corrections.py`.
 `engine/guide.py` (what was laid out, general kitchen help) and `engine/assistant.py` (the one box) never touch steps or amounts by themselves.
 Run everything locally, free: `cd backend && python -m andaaz.local`. After changing the Story or the sample: `python -m andaaz.sample ../web/src/lib/fixture.json`.
+"How it was made" reads `engine/making.py`, mirrored by `web/src/lib/making.ts`: change both together, then `python -m andaaz.sample_making ../web/public/sample`. `Models.ask` records every call.
 B replaces the placeholder `/health` Lambda in `infra/stack.py` by asking A.
 
 ## Working rules
