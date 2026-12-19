@@ -238,7 +238,7 @@ export function filmStep(cuts: Cut[], index: number, t: number): { index: number
 
 const fractions: [number, string][] = [[0.25, "¼"], [1 / 3, "⅓"], [0.5, "½"], [2 / 3, "⅔"], [0.75, "¾"]];
 
-const plurals: Record<string, string> = { cup: "cups", pinch: "pinches", piece: "pieces" };
+const plurals: Record<string, string> = { cup: "cups", pinch: "pinches", packet: "packets" };
 
 const metric = new Set(["g", "kg", "ml", "litre"]);
 

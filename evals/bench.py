@@ -175,15 +175,20 @@ def cook(kitchen: dict) -> dict:
     return out
 
 
-def spoken() -> dict:
+def spoken(name: str) -> dict:
     from andaaz.engine.numbers import parse_amount
 
+    def same(q, row) -> bool:  # 0.25 kg and 250 g are the same amount
+        size = {"kg": ("g", 1000), "litre": ("ml", 1000)}
+        (a, x), (b, y) = size.get(q.unit, (q.unit, 1)), size.get(row[3], (row[3], 1))
+        return a == b and abs(q.low * x - row[1] * y) < 0.01 and abs(q.high * x - row[2] * y) < 0.01
+
     table = {}
-    for language, rows in json.loads((HERE / "spoken.json").read_text(encoding="utf-8")).items():
+    for language, rows in json.loads((HERE / name).read_text(encoding="utf-8")).items():
         if language == "about":
             continue
         read = [parse_amount(text) for text, *_ in rows]
-        right = sum(bool(q) and (q.low, q.high, q.unit) == tuple(r[1:]) for q, r in zip(read, rows))
+        right = sum(bool(q) and same(q, r) for q, r in zip(read, rows))
         table[language] = {"right": right, "wrong": sum(map(bool, read)) - right, "of": len(rows)}
     return table
 
@@ -196,16 +201,19 @@ def main():
     sys.path[:0] = [str(args.root.resolve() / "backend" / "src"), str(args.root.resolve() / "backend")]
     sys.stdout.reconfigure(encoding="utf-8")
     logging.disable(logging.CRITICAL)
-    read, kitchens = spoken(), {name: cook(k) for name, k in KITCHENS.items()}
+    read, held, kitchens = spoken("spoken.json"), spoken("heldout.json"), {name: cook(k) for name, k in KITCHENS.items()}
     total = {k: sum(r[k] for r in kitchens.values()) for k in next(iter(kitchens.values()))}
     if args.json:
-        print(json.dumps({"spoken": read, "kitchens": kitchens, "total": total}, ensure_ascii=False, indent=1))
+        print(json.dumps({"spoken": read, "heldout": held, "kitchens": kitchens, "total": total}, ensure_ascii=False, indent=1))
         return
-    print("Spoken amounts read by code")
-    for language, r in read.items():
-        print(f"  {language}  {r['right']:>2}/{r['of']:<2}  misread {r['wrong']}")
-    print(f"  all    {sum(r['right'] for r in read.values())}/{sum(r['of'] for r in read.values())}"
-          f"  misread {sum(r['wrong'] for r in read.values())}\n")
+    print("Spoken amounts read by code: our phrases, then phrases a model wrote without seeing our word lists")
+    everything = {k: sum(r[k] for r in read.values()) for k in ("right", "wrong", "of")}
+    unseen = {k: sum(r[k] for r in held.values()) for k in ("right", "wrong", "of")}
+    for language, r in [*read.items(), ("all  ", everything)]:
+        h = unseen if language == "all  " else held.get(language)
+        print(f"  {language}  {r['right']:>2}/{r['of']:<2}  misread {r['wrong']:<4}"
+              + (f"{h['right']:>2}/{h['of']:<2}  misread {h['wrong']}" if h else ""))
+    print()
     print("Kitchens                                        foods  amounts  wrong, shown as sure  wrong, flagged  extra  calls")
     for name, r in [*kitchens.items(), ("All", total)]:
         print(f"  {name:<44} {r['found']:>3}/{r['foods']:<2} {r['right']:>4}/{r['amounts']:<2} {r['wrong_but_sure']:>14}"
