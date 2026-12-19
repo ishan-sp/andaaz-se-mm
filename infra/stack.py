@@ -45,7 +45,7 @@ class AndaazStack(Stack):
   - pattern: '**'
     headers:
       - key: Content-Security-Policy
-        value: "default-src 'self'; connect-src 'self' https://*.execute-api.ap-south-1.amazonaws.com https://cognito-idp.ap-south-1.amazonaws.com https://*.s3.ap-south-1.amazonaws.com https://*.s3.amazonaws.com https://s3.ap-south-1.amazonaws.com; media-src 'self' https://*.s3.ap-south-1.amazonaws.com https://*.s3.amazonaws.com https://s3.ap-south-1.amazonaws.com; img-src 'self' data: blob: https://*.s3.ap-south-1.amazonaws.com https://*.s3.amazonaws.com https://s3.ap-south-1.amazonaws.com; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+        value: "default-src 'self'; connect-src 'self' https://*.execute-api.ap-south-1.amazonaws.com https://cognito-idp.ap-south-1.amazonaws.com https://*.s3.ap-south-1.amazonaws.com https://*.s3.amazonaws.com https://s3.ap-south-1.amazonaws.com; media-src 'self' blob: https://*.s3.ap-south-1.amazonaws.com https://*.s3.amazonaws.com https://s3.ap-south-1.amazonaws.com; img-src 'self' data: blob: https://*.s3.ap-south-1.amazonaws.com https://*.s3.amazonaws.com https://s3.ap-south-1.amazonaws.com; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
       - key: X-Content-Type-Options
         value: nosniff
       - key: Referrer-Policy

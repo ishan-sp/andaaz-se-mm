@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -32,7 +33,8 @@ def main():
         "VITE_USER_POOL_CLIENT_ID": outputs["UserPoolClientId"],
     }
     app = outputs["HostingAppId"]
-    subprocess.run(["npm", "run", "build"], cwd=WEB, env=env, check=True)
+    npm = shutil.which("npm") or parser.error("Install Node.js first")  # npm.cmd on Windows
+    subprocess.run([npm, "run", "build"], cwd=WEB, env=env, check=True)
 
     client = session.client("amplify")
     with tempfile.TemporaryDirectory() as folder:
