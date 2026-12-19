@@ -5,9 +5,10 @@ Everything that looks cooked on the site was modelled in code and rendered in Bl
 | Script | Makes |
 |---|---|
 | `kit.py` | Shared parts: hammered brass, bowls, falling and heaped pieces, pouring liquids, lights |
-| `halwa.py` | `pan`: the 120 pictures the start page scrolls through. `film`: the sample recipe's two-minute video |
-| `katori.py` | One brass bowl for each of 42 ingredients, 25 pictures each. Anything else uses the plain `pieces` bowl |
-| `pack.py` | Shrinks the renders into `web/public/`. Shadows are removed here and drawn by the page, so they suit both themes |
+| `halwa.py` | `pan`: the 120 pictures the start page plays. `film`: the sample recipe's two-minute video |
+| `katori.py` | One brass bowl for each ingredient, 25 pictures each |
+| `action.py` | Packets and spoons that pour, the flame, stirring, tossing and the lid. Also `packet.json`, where the blank label is in every picture, so the page can print any name on it |
+| `pack.py` | Shrinks the renders into `web/public/`. Shadows are removed here and drawn by the page, so they suit any background |
 
 To render again (about an hour on an RTX 4060), from `web/`:
 
@@ -15,6 +16,7 @@ To render again (about an hour on an RTX 4060), from `web/`:
 blender -b -P art/halwa.py -- pan  RENDERS/pan  studio.hdr wooden_spoon.gltf
 blender -b -P art/halwa.py -- film RENDERS/film studio.hdr wooden_spoon.gltf
 blender -b -P art/katori.py -- RENDERS/katori studio.hdr          # add names to render only those
+blender -b -P art/action.py -- RENDERS/action studio.hdr wooden_spoon.gltf
 python art/pack.py RENDERS public                                  # needs Pillow, NumPy and ffmpeg
 ```
 

@@ -66,6 +66,8 @@ def test_the_same_change_sent_twice_counts_once(ready):
     q = question(story(ready), "was_it_added")
     first = send(0, "key-00001", "answer", answer={"questionId": q["id"], "choice": "No"})
     again = send(0, "key-00001", "answer", answer={"questionId": q["id"], "choice": "No"})
+    for _, data in (first, again):
+        del data["media"]  # links are signed again for every reply
     assert first == again and first[1]["version"] == 1
 
 
@@ -94,6 +96,17 @@ def test_an_expired_recording_can_be_read_but_not_changed(ready):
     s = story(ready)
     assert "no longer kept" in s["read_only"] and s["ingredients"] and s["steps"] and s["media"]["video"] is None
     assert send(0, "key-00001", "undo")[0] == 410
+
+
+def test_a_recipe_from_an_older_engine_still_plays_and_can_be_read_again(ready):
+    request, _, s3, rid, _ = ready
+    assert request("POST /recipes/{id}/process", rid)[0] == 409  # a current recipe is never paid for twice
+    s3.delete_object(Bucket=BUCKET, Key=f"work/user-a/{rid}/timeline.json")
+    s3.put_object(Bucket=BUCKET, Key=f"work/user-a/{rid}/proxy.mp4", Body=b"video")
+    s = story(ready)
+    assert f"work/user-a/{rid}/proxy.mp4" in s["media"]["video"] and s["reread"] and "earlier version" in s["read_only"]
+    assert request("POST /recipes/{id}/process", rid)[0] == 202
+    assert request("POST /recipes/{id}/process", rid)[0] == 409
 
 
 def test_answers_teach_what_her_words_mean(ready):

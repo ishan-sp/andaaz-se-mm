@@ -5,12 +5,11 @@ import type { Amount, Answer, Question, Story } from "../lib/story";
 import { AmountForm } from "./AmountForm";
 
 /** One question at a time, the most useful first. Skipping is always fine. */
-export function AskDadi({ story, saving, onAnswer, onPlay, onFilm }: {
+export function AskDadi({ story, saving, onAnswer, onPlay }: {
   story: Story;
   saving: boolean;
   onAnswer: (answer: Answer) => Promise<boolean>;
   onPlay?: (start: number, end: number) => void;
-  onFilm?: () => void;
 }) {
   const [skipped, setSkipped] = useState<string[]>([]);
   const [settled, setSettled] = useState(0);
@@ -28,8 +27,7 @@ export function AskDadi({ story, saving, onAnswer, onPlay, onFilm }: {
     return (
       <section className="ask-card" aria-labelledby="ask-title">
         <h2 id="ask-title" ref={heading} tabIndex={-1}>Everything is settled</h2>
-        <p>You answered {settled} {settled === 1 ? "question" : "questions"}. The recipe, shopping list and film use your answers.</p>
-        {onFilm && <button type="button" className="button primary" onClick={onFilm}>Watch the short film</button>}
+        <p>You answered {settled} {settled === 1 ? "question" : "questions"}. The recipe and the film use your answers.</p>
       </section>
     );
   }

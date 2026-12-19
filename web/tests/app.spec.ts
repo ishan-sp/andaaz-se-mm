@@ -13,17 +13,15 @@ test("keyboard navigation opens the sample and cooks step by step", async ({ pag
   await page.keyboard.press("Enter");
   await expect(page.getByRole("main")).toBeFocused();
 
-  await page.getByRole("link", { name: "Open the sample recipe" }).focus();
+  await page.getByRole("link", { name: "See an example" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
-  await page.getByRole("link", { name: "Cook along" }).click();
+  await page.getByRole("link", { name: "Start cooking" }).first().click();
   await expect(page.getByText("Step 1 of 5")).toBeVisible();
   await expect(page.getByRole("button", { name: "Previous" })).toBeDisabled();
   await page.getByRole("button", { name: "Next step" }).click();
   await page.getByRole("button", { name: "Start 5 min timer" }).click();
   await expect(page.getByRole("timer")).toHaveText(/^(5:00|4:59)$/);
-  await page.getByRole("button", { name: "2×" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("6–8 cups carrot");
   await page.reload();
   await expect(page.getByText("Step 2 of 5")).toBeVisible();
   await expect(page.getByRole("timer")).toHaveText(/^4:5/);
@@ -32,6 +30,10 @@ test("keyboard navigation opens the sample and cooks step by step", async ({ pag
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Taste it");
   await page.getByRole("link", { name: "Back to recipe" }).first().click();
   await expect(page).toHaveURL(/\/recipes\/sample$/);
+  await page.getByRole("button", { name: "2×" }).click(); // the amounts follow into the kitchen
+  await page.getByRole("link", { name: "Start cooking" }).first().click();
+  await page.getByRole("button", { name: "Next step" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("6–8 cups carrot");
 });
 
 test("the 360 px recording form requires a video, language and consent", async ({ page }) => {
@@ -90,19 +92,18 @@ test("fixture mode can be turned off without showing sample data as live", async
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   await expect(page.getByRole("heading", { name: title })).toHaveCount(0);
   await page.goto(`${live}/recipes/sample`); // the sample is labelled as one, and needs no account
-  await expect(page.getByText("This is a sample with an illustrated video.")).toBeVisible();
+  await expect(page.getByText("This is an example, made with an illustrated video.")).toBeVisible();
 });
 
 test("the sample shows evidence and search, and a change stays in the tab", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/recipes/sample");
+  await expect(page.getByText("The video stops before the dish is done.")).toBeVisible();
+  await expect(page.locator(".found .estimated")).toContainText("carrot");
+  await expect(page.locator(".found .missing")).toContainText("sugar");
+  await page.getByRole("link", { name: "See the full video and fix mistakes" }).click();
   await page.getByRole("searchbox").fill("doodh");
   await expect(page.locator(".line:not(.dim)")).toHaveCount(1);
-  for (const heading of ["Get ready", "Cook", "Her way", "If something goes wrong"]) {
-    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
-  }
-  await expect(page.getByText("This isn’t the whole dish.")).toBeVisible();
-  await expect(page.getByText("Kitchen help, not from her")).toBeVisible();
   await page.getByRole("button", { name: "2 tbsp ghee" }).press("Enter");
   const sheet = page.getByRole("dialog", { name: "ghee" });
   await expect(sheet).toContainText("do chammach ghee");
@@ -118,7 +119,7 @@ test("the sample shows evidence and search, and a change stays in the tab", asyn
 
 test("dragging puts a missed ingredient into the recipe and moves one that is in the wrong place", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/recipes/sample");
+  await page.goto("/recipes/sample/video");
   const strip = page.locator(".strip");
   const drag = async (from: Locator, share: number, down: number) => {
     await from.scrollIntoViewIfNeeded();
@@ -141,35 +142,42 @@ test("dragging puts a missed ingredient into the recipe and moves one that is in
   await expect(carrot).toHaveAttribute("aria-label", before!);
 });
 
-test("the theme follows the device until someone chooses, and the choice stays", async ({ page }) => {
-  const paper = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
-  await page.emulateMedia({ colorScheme: "light" });
-  await page.goto("/");
-  const light = await paper();
-  await page.getByRole("button", { name: "Use the dark theme" }).click();
-  await expect.poll(paper).not.toBe(light);
-  await page.reload();
-  expect(await paper()).not.toBe(light);
-  await page.getByRole("button", { name: "Use the light theme" }).click();
-  await expect.poll(paper).toBe(light);
-});
-
-test("the start page cooks as it scrolls, and shows everything at once when motion is unwanted", async ({ page }) => {
+test("the start page moves through its panels by itself, and stands still when motion is unwanted", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".pan-canvas.ready")).toBeVisible();
-  const shown = page.locator(".beat.on");
-  await expect(shown).toContainText("Her hands know how much.");
-  await page.evaluate(() => scrollTo(0, innerHeight * 1.3));
-  await expect(shown).toContainText("thoda sa");
+  const panel = page.locator(".panel");
+  await expect(panel).toContainText("Film Dadi cooking.");
+  await expect(panel).toContainText("Thoda sa", { timeout: 8000 });
+  await page.getByRole("button", { name: "Cook beside her, step by step." }).click();
+  await expect(panel).toContainText("Cook beside her");
+  await expect(page.getByRole("button", { name: "Play the panels" })).toBeVisible(); // choosing one stops the rest
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.reload();
-  await expect(shown).toHaveCount(5);
-  await expect(page.locator(".pan-canvas")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Play the panels" })).toBeVisible();
+});
+
+test("an ingredient nobody drew a picture for comes in a packet with its name on it", async ({ page }) => {
+  await page.route("**/src/lib/fixture.json*", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replaceAll("saffron", "soya chunks") });
+  });
+  await page.goto("/recipes/sample");
+  await expect(page.locator(".packet-label")).toHaveText("soya chunks");
+});
+
+test("a recipe from an older version still plays, and can be read again", async ({ page }) => {
+  await stage(page, () => "lost", { read_only: "An earlier version read this video.", reread: true, films: {}, questions: [],
+    media: { video: "/sample/halwa.mp4", frames: {}, expires_in: 900 } });
+  await expect(page.getByText("An earlier version read this video.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Read it again" })).toBeVisible();
+  await page.getByRole("link", { name: "Start cooking" }).first().click();
+  await expect(page.getByText("Step 1 of 5")).toBeVisible();
+  await expect(page.locator(".guide-video video")).toBeVisible();
 });
 
 /** Pretends to be the API at the edge of the browser, so errors can be staged. */
-async function stage(page: Page, edit: (body: { version: number; key: string }, count: number) => { status: number; json: unknown } | "lost") {
-  const story = { ...sample, read_only: null };
+async function stage(page: Page, edit: (body: { version: number; key: string }, count: number) => { status: number; json: unknown } | "lost", changes: object = {}) {
+  const story = { ...sample, read_only: null, ...changes };
   let count = 0;
   await page.route("**/src/lib/api.ts*", async (route) => { // point the app at a fake address, without sign-in
     const response = await route.fetch();
@@ -190,6 +198,7 @@ async function stage(page: Page, edit: (body: { version: number; key: string }, 
 }
 
 async function changeGhee(page: Page) {
+  await page.goto(`${live}/recipes/one/video`);
   await page.getByRole("button", { name: "2 tbsp ghee" }).click();
   const sheet = page.getByRole("dialog", { name: "ghee" });
   await sheet.getByLabel("Amount").fill("2 1/2");
@@ -233,6 +242,7 @@ test("the box proposes a fix, and only a tap applies it", async ({ page }) => {
   await page.route("**/ask", (route) => route.fulfill({
     json: { kind: "change", text: "ghee: 3 tbsp", source: "recipe", moments: [], change },
   }));
+  await page.goto(`${live}/recipes/one/video`);
   await page.getByRole("searchbox").fill("ghee was 3 tbsp");
   await page.keyboard.press("Enter");
   await expect(page.getByText("Save this change? ghee: 3 tbsp")).toBeVisible();

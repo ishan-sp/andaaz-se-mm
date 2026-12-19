@@ -170,3 +170,19 @@ export async function changeStory(id: string, version: number, change: Change, k
     }
   }
 }
+
+const sessionEvent = "andaaz-session";
+export const sessionChanged = () => { dispatchEvent(new Event(sessionEvent)); };
+export function watchSession(changed: () => void) {
+  addEventListener(sessionEvent, changed);
+  addEventListener("storage", changed);
+  return () => { removeEventListener(sessionEvent, changed); removeEventListener("storage", changed); };
+}
+/** Whether someone signed in on this device. Only decides what the header says: the API checks every request. */
+export function hasSession() {
+  try {
+    return localStorage.getItem(`CognitoIdentityServiceProvider.${awsConfig.userPoolClientId}.LastAuthUser`) !== null;
+  } catch {
+    return false;
+  }
+}

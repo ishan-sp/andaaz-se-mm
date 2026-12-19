@@ -69,18 +69,18 @@ class RecipeStore:
         except self.client.exceptions.ConditionalCheckFailedException as exc:
             raise DailyLimit from exc
 
-    def reserve_run(self, sub: str, recipe_id: str, day: str, attempt: str) -> None:
+    def reserve_run(self, sub: str, recipe_id: str, day: str, attempt: str, again: bool = False) -> None:
         quota_key = {"PK": f"USER#{sub}", "SK": f"RUNS#{day}"}
         try:
             self.client.transact_write_items(TransactItems=[
                 {"Update": {
                     "TableName": self.table.name,
                     "Key": recipe_key(sub, recipe_id),
-                    "ConditionExpression": "#status IN (:created, :failed) AND attribute_not_exists(deleting)",
+                    "ConditionExpression": "#status IN (:created, :failed, :again) AND attribute_not_exists(deleting)",
                     "UpdateExpression": "SET #status = :processing, attempt = :attempt, startPending = :pending, stage = :prepare, startedAt = :now",
                     "ExpressionAttributeNames": {"#status": "status"},
                     "ExpressionAttributeValues": {
-                        ":created": "CREATED", ":failed": "FAILED", ":processing": "PROCESSING",
+                        ":created": "CREATED", ":failed": "FAILED", ":again": "READY" if again else "FAILED", ":processing": "PROCESSING",
                         ":attempt": attempt, ":pending": True, ":prepare": "PREPARE",
                         ":now": datetime.now(UTC).isoformat(),
                     },

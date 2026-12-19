@@ -271,3 +271,9 @@ def test_a_habit_needs_two_answers_in_the_same_unit():
     assert corrections.usual([*s, {"low": 2, "high": 3, "unit": "tbsp"}]).low == 1.5
     assert corrections.usual([*s, {"low": 1, "high": 1, "unit": "cup"}]) is None
     assert corrections.habit_key("थोड़ा सा", "Ghee") == "CAL#थोड़ा-सा#ghee"
+
+
+def test_the_short_film_keeps_every_change_of_the_flame(tl):
+    flame = event("e9", 44, name=None, kind="heat")
+    cuts = TimelineView(tl.model_copy(update={"events": [*tl.events, flame]})).edit_list("compact").cuts
+    assert any(c.start <= 44 <= c.end for c in cuts)

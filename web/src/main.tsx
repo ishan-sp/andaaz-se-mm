@@ -3,17 +3,17 @@ import "@fontsource-variable/anek-devanagari/wght.css";
 import "./styles.css";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useParams } from "react-router";
 import { Home } from "./routes/Home";
 import { NewRecording } from "./routes/NewRecording";
 import { RecipePage } from "./routes/RecipePage";
+import type { RecipeView } from "./routes/RecipePage";
 import { RecipeLibrary } from "./routes/RecipeLibrary";
 import { Measures } from "./routes/Measures";
-import { Icon } from "./components/Icon";
-import { fixtureEnabled, isSample, liveConfigured, localApi } from "./lib/api";
+import { fixtureEnabled, hasSession, isSample, liveConfigured, localApi, watchSession } from "./lib/api";
 
 const LiveAuth = lazy(() => import("./components/LiveAuth"));
 
@@ -33,29 +33,10 @@ function Private({ children }: { children: ReactNode }) {
   );
 }
 
-function AnyRecipe({ cook = false }: { cook?: boolean }) {
+function AnyRecipe({ view }: { view?: RecipeView }) {
   const { id = "" } = useParams();
-  const page = <RecipePage key={id} cook={cook} />;
+  const page = <RecipePage key={id} view={view} />;
   return isSample(id) ? page : <Private>{page}</Private>;
-}
-
-/** Light or dark. It follows the device until someone chooses. index.html sets a saved choice before the first paint. */
-function ThemeButton() {
-  const [dark, setDark] = useState(() => {
-    const chosen = document.documentElement.dataset.theme;
-    return chosen ? chosen === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-  });
-  return (
-    <button type="button" className="round plain" aria-label={dark ? "Use the light theme" : "Use the dark theme"} onClick={() => {
-      const apply = () => {
-        document.documentElement.dataset.theme = dark ? "light" : "dark";
-        try { localStorage.setItem("andaaz-theme", dark ? "light" : "dark"); } catch { /* private mode */ }
-      };
-      if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(apply);
-      else apply();
-      setDark(!dark);
-    }}><Icon name={dark ? "sun" : "moon"} /></button>
-  );
 }
 
 function App() {
@@ -79,6 +60,7 @@ function App() {
     return () => removeEventListener("scroll", look);
   }, []);
   const home = pathname === "/";
+  const signedIn = useSyncExternalStore(watchSession, hasSession);
 
   return (
     <>
@@ -90,10 +72,10 @@ function App() {
             <span>Andaaz Se</span>
           </Link>
           <nav aria-label="Main navigation">
-            {!fixtureEnabled && liveConfigured && <NavLink className="nav-link" to="/recipes">My recipes</NavLink>}
-            <NavLink className="nav-link" to={`/recipes/sample`}>Sample</NavLink>
-            <NavLink className="nav-link strong" to="/new">New recording</NavLink>
-            <ThemeButton />
+            {fixtureEnabled && <span className="chip">Preview</span>}
+            {!fixtureEnabled && liveConfigured && (!signIn || signedIn) && <NavLink className="nav-link" to="/recipes" end>My recipes</NavLink>}
+            {signIn && !signedIn && <Link className="nav-link" to="/recipes">Sign in</Link>}
+            <NavLink className="nav-link strong" to="/new">Upload a video</NavLink>
           </nav>
         </div>
       </header>
@@ -104,7 +86,8 @@ function App() {
           {!fixtureEnabled && liveConfigured && <Route path="/recipes" element={<Private><RecipeLibrary /></Private>} />}
           {!fixtureEnabled && liveConfigured && <Route path="/measures" element={<Private><Measures /></Private>} />}
           <Route path="/recipes/:id" element={<AnyRecipe />} />
-          <Route path="/recipes/:id/cook" element={<AnyRecipe cook />} />
+          <Route path="/recipes/:id/cook" element={<AnyRecipe view="cook" />} />
+          <Route path="/recipes/:id/video" element={<AnyRecipe view="video" />} />
           <Route path="*" element={
             <section className="narrow screen block">
               <h1>Page not found</h1>

@@ -132,7 +132,8 @@ npm ci
 npm run dev
 ```
 
-The default mode uses a sample recipe and does not upload files. For the live
+This opens a preview with one example recipe. **It cannot sign in or upload.** To use your
+own video, open the [live app](https://main.d3aeha51twbtys.amplifyapp.com). For the live
 stack, use the `ApiUrl`, `UserPoolId`, and `UserPoolClientId` CDK outputs:
 
 ```sh

@@ -148,18 +148,16 @@ def process(item: dict, sub: str, recipe_id: str, store: RecipeStore, s3, bucket
     if item["status"] == "PROCESSING" and item.get("startPending"):
         attempt = item["attempt"]
     else:
-        if item["status"] not in ("CREATED", "FAILED"):
+        # A finished recipe is only read again if an older engine made it. Anything else would pay twice.
+        again = item["status"] == "READY" and timeline_of(item, sub, recipe_id, s3, bucket) is None
+        if item["status"] not in ("CREATED", "FAILED") and not again:
             raise Conflict
-        try:
-            s3.head_object(Bucket=bucket, Key=f"raw/{sub}/{recipe_id}/source")
-        except ClientError as exc:
-            if exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode") == 404:
-                raise RequestError(409, "Upload the video before processing.") from exc
-            raise
+        if not exists(s3, bucket, f"raw/{sub}/{recipe_id}/source"):
+            raise RequestError(409, "Upload the video before processing.")
         if not arn:
             raise RequestError(503, "Recipe processing is not available yet.")
         attempt = uuid4().hex
-        store.reserve_run(sub, recipe_id, datetime.now(IST).date().isoformat(), attempt)
+        store.reserve_run(sub, recipe_id, datetime.now(IST).date().isoformat(), attempt, again)
 
     payload = {"sub": sub, "recipeId": recipe_id, "title": item["title"], "languages": item["languages"]}
     try:
@@ -207,6 +205,7 @@ def details(item: dict, sub: str, recipe_id: str, s3, bucket: str) -> dict:
 # --- the story: one document for every screen -------------------------------------------
 
 EXPIRED = "The recording is no longer kept, so this recipe can be read but not changed."
+OLDER = "An earlier version of Andaaz Se read this video. Read it again to see amounts, moments and corrections."
 MAX_EDITS = 300
 LINK_S = 900
 
@@ -227,17 +226,29 @@ def timeline_of(item: dict, sub: str, recipe_id: str, s3, bucket: str) -> Timeli
         return None
 
 
+def exists(s3, bucket: str, key: str) -> bool:
+    try:
+        s3.head_object(Bucket=bucket, Key=key)
+        return True
+    except ClientError as exc:
+        if exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode") == 404:
+            return False
+        raise
+
+
 def tell(item: dict, tl: Timeline | None, sub: str, recipe_id: str, store: RecipeStore, s3, bucket: str) -> dict:
+    def sign(path: str) -> str:
+        return s3.generate_presigned_url(
+            "get_object", Params={"Bucket": bucket, "Key": f"work/{sub}/{recipe_id}/{path}"}, ExpiresIn=LINK_S)
+
     if tl is None:
         made = story.from_recipe(Recipe.model_validate_json(item["recipe"]), EXPIRED)
+        if exists(s3, bucket, f"work/{sub}/{recipe_id}/proxy.mp4"):
+            made.media = story.Media(video=sign("proxy.mp4"), expires_in=LINK_S)
+            made.read_only, made.reread = OLDER, exists(s3, bucket, f"raw/{sub}/{recipe_id}/source")
     else:
         made = story.build(tl, store.measures(sub))
         last = max(0.0, (int(tl.duration * 2) - 1) / 2)
-
-        def sign(path: str) -> str:
-            return s3.generate_presigned_url(
-                "get_object", Params={"Bucket": bucket, "Key": f"work/{sub}/{recipe_id}/{path}"}, ExpiresIn=LINK_S)
-
         times = {t for a in made.additions for t in a.frames} | {w.frame for w in made.waiting} | {s.frame for s in made.steps if s.frame is not None}
         made.media = story.Media(video=sign("proxy.mp4"), expires_in=LINK_S, frames={
             f"{t:g}": sign(f"frames/{frame_name(min(round(t * 2) / 2, last))}") for t in sorted(times)})

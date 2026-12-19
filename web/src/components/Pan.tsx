@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import type { RefObject } from "react";
 
 // 120 pictures rendered by web/art/halwa.py. Phones get every other one, smaller.
 const last = 119;
@@ -13,53 +12,54 @@ export function PanPicture({ at, className = "" }: { at: number; className?: str
 }
 
 /**
- * Cooks as the page scrolls past `track`. The first picture shows at once. The others load when the page is quiet,
- * spread out at first, so early scrolling already works.
+ * Cooks by itself up to picture `to`, then waits. A smaller `to` starts again from the empty pan. The first picture
+ * shows at once; the others load spread out at first, so it can move early.
  */
-export function PanScroll({ track }: { track: RefObject<HTMLElement | null> }) {
+export function PanPlay({ to }: { to: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const goal = useRef(to);
+  const wake = useRef(() => {});
   const [ready, setReady] = useState(false);
 
+  useEffect(() => { goal.current = to; wake.current(); }, [to]);
   useEffect(() => {
     const target = canvas.current!;
     const pen = target.getContext("2d")!;
     const phone = small();
     const step = phone ? 2 : 1;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const pictures = new Map<number, HTMLImageElement>();
     let gone = false;
-    let shown = -1;
+    let shown = 0;
     let drawn = "";
     let frame = 0;
-    let intro = 0; // the ghee drops in by itself, to show that the pan is alive
-    const began = performance.now();
+    let before = 0;
+    target.width = target.height = phone ? 560 : 880;
 
-    const fit = () => {
-      const size = Math.min(Math.round(target.clientWidth * Math.min(devicePixelRatio, 2)), phone ? 560 : 880);
-      if (target.width !== size) { target.width = target.height = size; drawn = ""; }
-    };
     const nearest = (n: number) => {
       for (let d = 0; d <= last; d += 1) {
         const picture = pictures.get(n - d) ?? pictures.get(n + d);
         if (picture) return picture;
       }
     };
-    const tick = () => {
+    const tick = (now: number) => {
       frame = 0;
-      const box = track.current?.getBoundingClientRect();
-      if (!box || gone) return;
-      const p = Math.min(Math.max(-box.top / (box.height - innerHeight), 0), 1);
-      intro = Math.min((performance.now() - began - 500) / 1000, 1);
-      const want = Math.max(p * last, intro > 0 ? 15 * intro : 0);
-      shown = shown < 0 ? want : shown + (want - shown) * 0.22; // a little weight behind the scroll
+      if (gone) return;
+      const passed = Math.min((now - (before || now)) / 1000, 0.1);
+      before = now;
+      if (calm) shown = goal.current;
+      else if (goal.current < shown) shown = 0;
+      else shown = Math.min(shown + passed * 17, goal.current);
       const picture = nearest(Math.round(shown / step) * step);
       if (picture && picture.src !== drawn) {
         drawn = picture.src;
         pen.clearRect(0, 0, target.width, target.height);
         pen.drawImage(picture, 0, 0, target.width, target.height);
       }
-      if (Math.abs(want - shown) > 0.05 || intro < 1) frame = requestAnimationFrame(tick);
+      if (shown < goal.current) frame = requestAnimationFrame(tick);
+      else before = 0;
     };
-    const wake = () => { frame ||= requestAnimationFrame(tick); };
+    wake.current = () => { frame ||= requestAnimationFrame(tick); };
 
     const order: number[] = [];
     for (const gap of [16, 8, 4, 2, 1]) {
@@ -70,23 +70,12 @@ export function PanScroll({ track }: { track: RefObject<HTMLElement | null> }) {
         const n = order.shift()!;
         const picture = new Image();
         picture.src = file(n, phone);
-        await picture.decode().then(() => { pictures.set(n, picture); drawn = ""; wake(); if (n === 0) setReady(true); }, () => {});
+        await picture.decode().then(() => { pictures.set(n, picture); drawn = ""; wake.current(); if (n === 0) setReady(true); }, () => {});
       }
     };
     void Promise.all(Array.from({ length: 6 }, fetchNext));
-
-    fit();
-    const resize = new ResizeObserver(() => { fit(); wake(); });
-    resize.observe(target);
-    addEventListener("scroll", wake, { passive: true });
-    wake();
-    return () => {
-      gone = true;
-      cancelAnimationFrame(frame);
-      resize.disconnect();
-      removeEventListener("scroll", wake);
-    };
-  }, [track]);
+    return () => { gone = true; cancelAnimationFrame(frame); wake.current = () => {}; };
+  }, []);
 
   return <canvas ref={canvas} className={`pan-canvas ${ready ? "ready" : ""}`} aria-hidden="true" />;
 }

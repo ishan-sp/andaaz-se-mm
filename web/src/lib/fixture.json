@@ -4,6 +4,7 @@
  "duration": 120.0,
  "mode": "full",
  "read_only": "This is a sample. Upload a recording to answer questions and make changes.",
+ "reread": false,
  "trust": {
   "heard": 3,
   "seen": 1,
@@ -999,6 +1000,11 @@
      "caption": "2 tbsp ghee"
     },
     {
+     "start": 11.7,
+     "end": 14.100000000000001,
+     "caption": "Low heat"
+    },
+    {
      "start": 20.45,
      "end": 24.849999999999998,
      "caption": "about 3–4 cups carrot"
@@ -1054,7 +1060,7 @@
      "caption": "saffron"
     }
    ],
-   "seconds": 36.1,
+   "seconds": 38.5,
    "left_out": 0
   },
   "additions": {

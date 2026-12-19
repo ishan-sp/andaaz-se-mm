@@ -110,6 +110,7 @@ export interface Story {
   duration: number;
   mode: "full" | "visual_only" | "speech_only" | "recipe_only";
   read_only: string | null;
+  reread: boolean;
   trust: Record<Source | "open", number>;
   glance: Glance;
   ingredients: IngredientLine[];
@@ -203,6 +204,25 @@ export function matches(story: Story, query: string) {
     additions: new Set(story.additions.filter((a) => hit(a.search)).map((a) => a.id)),
     lines: words.length ? story.lines.filter((l) => hit(l.text)).slice(0, 8) : [],
   };
+}
+
+/** The parts of the short film that belong to a step. Every step has something to show. */
+export function stepCuts(story: Story, step: StoryStep): Cut[] {
+  const next = story.steps[story.steps.indexOf(step) + 1];
+  const first = story.steps[0] === step;
+  const cuts = (story.films.short?.cuts ?? []).filter((c) => {
+    const middle = (c.start + c.end) / 2;
+    return (first || middle >= step.start - 1) && (!next || middle < next.start - 1);
+  });
+  return cuts.length ? cuts : [{ start: step.start, end: Math.max(Math.min(step.end, step.start + 15), step.start + 2), caption: "" }];
+}
+
+/** How we know an amount, in words anyone understands. */
+export function sourceOf(a: Pick<Addition, "source" | "typical">) {
+  if (a.source === "heard") return "She said it";
+  if (a.source === "seen") return "Estimated from the video";
+  if (a.source === "confirmed") return "Confirmed by you";
+  return a.typical ? `She didn’t say. Recipes usually use ${showAmount(a.typical)}` : "She didn’t say how much";
 }
 
 /** Where the film goes next. `undefined` means it has ended. */

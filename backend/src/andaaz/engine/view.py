@@ -177,6 +177,13 @@ class TimelineView:
             if m.kind == "doneness":
                 cue = next((s.look_for for s in steps.values() if s.look_for and s.start <= m.start <= s.end), None)
                 out.append((1, self.cut(m.start - 0.3, m.end + 0.3, cue or m.quote)))
+        # Turning the gas on, up or down is part of the method, so the film never skips it.
+        for m in self.tl.mentions:
+            if m.kind == "heat" and m.tense == "now" and m.polarity == "added":
+                out.append((1, self.cut(m.start - 0.3, m.end + 0.8, (m.gloss or m.quote).capitalize())))
+        for e in self.tl.events:
+            if e.kind == "heat":
+                out.append((1, self.cut(e.start - 0.3, min(e.end, e.start + 3) + 0.3)))
         for s in self.tl.steps:
             done = [e for e in self.tl.events if e.kind == "state_change" and s.start <= e.start <= s.end]
             if done:

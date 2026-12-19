@@ -1,5 +1,8 @@
-// Which rendered bowl stands for an ingredient. Names come from any family's recipe, so there is always an answer.
-// The pictures are made by web/art/katori.py. Keep the keys the same there.
+// Which rendered picture stands for an ingredient or an action. Names come from any family's recipe, so there is always
+// an answer: what has no picture of its own comes out of a packet with its name printed on it.
+// The pictures are made by web/art/katori.py and web/art/action.py. Keep the keys the same there.
+
+import type { Amount, Story, StoryStep } from "./story";
 
 const names: Record<string, string> = {
   carrot: "carrot gajar radish mooli beetroot",
@@ -31,11 +34,22 @@ const names: Record<string, string> = {
   tomato: "tomato tamatar",
   potato: "potato aloo cauliflower gobi pumpkin",
   "green-chilli": "chilli chili mirch green_chilli green_chili",
-  herbs: "coriander dhania mint pudina curry methi fenugreek spinach palak herb leaf leaves tulsi",
+  herbs: "coriander dhania mint pudina curry methi fenugreek herb leaf leaves tulsi",
+  spinach: "spinach palak saag cabbage lettuce",
+  chicken: "chicken murgh breast thigh mutton lamb meat gosht",
+  fish: "fish machli machhi rohu salmon",
+  prawn: "prawn shrimp jhinga",
+  mince: "mince keema qeema",
+  egg: "egg anda ande",
+  butter: "butter makhan",
+  capsicum: "capsicum bell_pepper shimla_mirch shimla",
+  mushroom: "mushroom khumb",
+  corn: "corn makai bhutta",
+  gravy: "gravy puree tomato_puree tomato_paste sauce ketchup",
   ginger: "ginger adrak garlic lahsun lehsun paste",
   coconut: "coconut nariyal",
   milk: "milk doodh dudh coconut_milk",
-  ghee: "ghee butter makhan clarified_butter",
+  ghee: "ghee clarified_butter",
   oil: "oil tel",
   water: "water pani paani stock",
   cream: "cream malai condensed milkmaid",
@@ -56,4 +70,37 @@ export function bowlFor(name: string | null | undefined): string {
     if (pair) return pair;
   }
   return words.map((w) => index.get(w)).findLast(Boolean) ?? "pieces";
+}
+
+/** A picture strip in public/food or public/act, and the words to print on it if it is a packet. */
+export interface Picture { src: string; label?: string; loop?: boolean }
+
+const powders: Record<string, string> = {
+  sugar: "white", salt: "white", flour: "white", turmeric: "yellow", besan: "yellow", chilli: "red", masala: "brown",
+};
+
+/** Spices come off a spoon, larger amounts of powder out of a packet, and everything else into a bowl. */
+export function pictureFor(name: string | null | undefined, amount?: Amount | null): Picture {
+  const key = bowlFor(name);
+  if (key === "pieces") return { src: "/act/packet-any", label: name?.trim() || "?" };
+  const colour = powders[key];
+  if (!colour) return { src: `/food/${key}` };
+  if (!amount || ["tsp", "tbsp", "pinch", "spoon"].includes(amount.unit)) return { src: `/act/spoon-${colour}` };
+  return { src: `/act/packet-${colour}`, label: name!.trim() };
+}
+
+export const flameFor = (heat: string): Picture =>
+  ({ src: `/act/flame-${/high|tez|full/i.test(heat) ? "high" : /low|slow|gentle|dheem/i.test(heat) ? "low" : "medium"}`, loop: true });
+
+/** What her hands are doing while nothing goes in. */
+export function actionFor(story: Story, step: StoryStep, t: number): Picture {
+  const now = story.chapters.find((c) => c.kind === "action" && c.start <= t && t <= c.end)?.label;
+  if (now === "Heat") return flameFor(step.heat ?? "");
+  if (now === "Stir") return { src: "/act/stir", loop: true };
+  const text = step.text.toLowerCase();
+  if (/\b(toss|flip|turn (it|them) over)/.test(text)) return { src: "/act/toss", loop: true };
+  if (/\b(cover|lid)\b/.test(text)) return { src: "/act/lid" };
+  if (/\b(stir|mix|cook|fry|roast|saut|thicken|simmer|boil|brown)/.test(text)) return { src: "/act/stir", loop: true };
+  if (step.heat || /\b(heat|melt|warm)/.test(text)) return flameFor(step.heat ?? "");
+  return { src: "/act/stir", loop: true };
 }

@@ -198,6 +198,7 @@ class Story(BaseModel):
     duration: float
     mode: str
     read_only: str | None = None  # the reason, if it cannot be changed
+    reread: bool = False  # an earlier version of the engine made this, and the video is still here to read again
     trust: dict[str, int]
     glance: Glance = Glance()
     ingredients: list[IngredientLine]

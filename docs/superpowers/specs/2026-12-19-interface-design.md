@@ -1,28 +1,36 @@
 # Interface
 
-**Goal:** a first-time visitor understands the product in four screens of scrolling, and can then use a real recipe without an account.
+**Goal:** someone with a video and no cooking experience gets from upload to a cooked dish, with one thing to do on every screen.
+
+## The journey
+
+1. **Start page.** Five panels that move by themselves while the pan cooks beside them. They can be paused or chosen. The main action is uploading a video.
+2. **Upload**, then progress.
+3. **The recipe** (`/recipes/:id`). What we made, and how we helped: what she said, what we estimated from the video, what is missing. Then the ingredients with amounts, and Start cooking.
+4. **Cooking** (`/recipes/:id/cook`). A guided video that fills the screen. Each step plays its own part of the short film with the amount shown as it goes in, then waits. Her tips, the flame, what to look for and timers appear with their step. With Keep playing (`?auto=1`) it is the short film.
+5. **The full video** (`/recipes/:id/video`). The timeline and every correction. Most people never need it.
 
 ## Rules
 
-- **Motion explains something.** The pan cooks because you scroll. A bowl fills because you point at it, or because that ingredient is going in now. Nothing moves for decoration, nothing delays scrolling, and all of it is off under reduced motion.
-- **One recipe page.** Order: get ready, cook, her way, if something goes wrong. The video stays in view and the recipe follows it.
-- **Direct first, but never only.** Drag an ingredient along the timeline to correct its moment, or tap it and type. Every drag has a tap or keyboard equivalent.
-- **Say where it came from.** From her, From the video and Kitchen help look different and are never mixed. An unknown amount says so.
+- **Motion explains something.** An animation shows the ingredient going in or the action being done at that moment. All of it stops under reduced motion.
+- **Any dish.** Ingredients have rendered pictures. One we have no picture for pours out of a packet with its name printed on it. Actions are the flame, stirring, tossing and the lid.
+- **Never skip the flame.** The short film keeps every change of heat. If she never said how high, the first cooking step says so.
+- **Say where it came from.** Said, estimated and missing are always told apart. A usual amount is offered as a suggestion, never as hers.
+- **Corrections stay out of the way**, but every amount can be tapped.
 
 ## Look
 
-Light is a cool milk white, dark a near-black green. Brass is for detail. Carrot orange means "do this" or "she needs to settle this". Type is Anek, drawn in India for Latin and Devanagari together. One jaali (lattice) line closes the page. Colours are the variables at the top of `web/src/styles.css`.
+White, warm black, turmeric for large areas, chilli red for the main action. There is one theme. Type is Anek, drawn in India for Latin and Devanagari together. Colours are the variables at the top of `web/src/styles.css`.
 
 ## Pieces
 
 | Part | File |
 |---|---|
-| Scroll animation, one picture of the pan | `components/Pan.tsx` |
-| Ingredient bowl, and which bowl a name gets | `components/Bowl.tsx`, `lib/pantry.ts` |
-| Timeline: film strip, her voice, markers that drag | `components/Player.tsx`, `components/Filmstrip.tsx` |
-| Editable sample, kept in the browser tab | `lib/sandbox.ts` |
+| The pan that cooks by itself | `components/Pan.tsx` |
+| Which picture a name or an action gets | `lib/pantry.ts` |
+| A movement, with the name printed on the packet | `components/Moving.tsx`, `lib/packet.json` |
+| Guided video | `routes/Cook.tsx` |
+| Timeline and corrections | `routes/FullVideo.tsx`, `components/Player.tsx` |
 | How the pictures are made | `web/art/README.md` |
 
-The start page and the sample are public. Everything else asks for sign-in.
-
-Pictures are pre-rendered because live 3D of shredded carrot and liquid would be heavy and look worse. The start page loads its text first, then at most 4.3 MB of pictures (1.5 MB on a phone), widely spaced ones first.
+The start page and the example are public. Everything else asks for sign-in.
