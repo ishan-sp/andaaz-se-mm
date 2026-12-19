@@ -70,7 +70,7 @@ def film(source: Path, out: Path, ffmpeg: str) -> None:
         listing = Path(folder) / "frames.txt"
         listing.write_text("\n".join(lines), encoding="utf-8")
         subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(listing), "-t", str(LENGTH),
-                        "-vf", f"fps={FPS},format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "25", "-g", "24",
+                        "-vf", f"fps={FPS},format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "27", "-g", "24",
                         "-movflags", "+faststart", str(out / "sample/halwa.mp4")], check=True)
     counter = min(frames, key=lambda f: abs(int(f.stem) / FPS - 2))
     save(Image.open(counter).convert("RGB"), out / "sample/counter.webp", 78)

@@ -197,7 +197,7 @@
    "status": "sure",
    "optional": false,
    "step_id": "s2",
-   "why": "She said it and the video shows it. The amount is estimated from the video, judged against the steel bowl.",
+   "why": "She said it and the video shows it. The amount is estimated from the video, judged against the brass bowl.",
    "note": null,
    "quotes": [
     "gajar daal do"
@@ -207,7 +207,7 @@
     25.0,
     29.0
    ],
-   "measured_against": "steel bowl",
+   "measured_against": "brass bowl",
    "typical": null,
    "millilitres": null,
    "search": "carrot gajar daal do"

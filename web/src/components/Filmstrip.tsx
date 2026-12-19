@@ -1,7 +1,5 @@
 import { useEffect, useRef } from "react";
 
-const cells = 14;
-
 /** Pictures from the video itself, drawn in the browser once the page is quiet. Without a video it stays plain. */
 export function Filmstrip({ src, duration }: { src: string | null; duration: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -25,6 +23,11 @@ export function Filmstrip({ src, duration }: { src: string | null; duration: num
       const ready = happened("loadeddata");
       video.src = first.current!;
       await ready;
+      const box = canvas.current;
+      if (!box) return;
+      box.width = box.clientWidth * Math.min(devicePixelRatio, 2);
+      box.height = box.clientHeight * Math.min(devicePixelRatio, 2);
+      const cells = Math.max(4, Math.round(box.clientWidth / 84));
       for (let n = 0; n < cells && !gone; n += 1) {
         const seeked = happened("seeked");
         video.currentTime = Math.min(duration * (n + 0.5) / cells, Math.max(0, video.duration - 0.1));
@@ -50,5 +53,5 @@ export function Filmstrip({ src, duration }: { src: string | null; duration: num
     };
   }, [has, duration]);
 
-  return <canvas ref={canvas} className="filmstrip" width={cells * 144} height={108} aria-hidden="true" />;
+  return <canvas ref={canvas} className="filmstrip" aria-hidden="true" />;
 }

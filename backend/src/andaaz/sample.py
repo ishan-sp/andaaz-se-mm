@@ -74,7 +74,7 @@ def timeline() -> Timeline:
     for i in items:
         if i.name == "carrot":
             i.quantity = Quantity(source="seen", low=3, high=4, unit="cup")
-            i.evidence_frames, i.scale_reference = [21.0, 25.0, 29.0], "steel bowl"
+            i.evidence_frames, i.scale_reference = [21.0, 25.0, 29.0], "brass bowl"
         if i.name == "cardamom":
             i.typical = Typical(item_id=i.id, low=0.25, high=0.5, unit="tsp")
     plans = audit.plan_steps(spans, words, mentions, events, items, SECONDS, SECONDS - 0.5)

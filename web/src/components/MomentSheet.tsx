@@ -70,7 +70,7 @@ export function MomentSheet({ story, addition, from, notice, saving, onChange, o
       </div>
       {!story.read_only && <AmountForm start={addition.amount} saving={saving}
         onSave={(a) => correct({ op: "set_amount", ...a })} />}
-      {story.media.video && <Player ref={player} story={story} onExpired={onExpired} mini />}
+      {story.media.video && <Player ref={player} story={story} onExpired={onExpired} from={addition.start + 0.6 * (addition.end - addition.start)} mini />}
       <div className="row">
         {story.media.video && addition.moments.map((m, n) => (
           <button key={m.id} type="button" className="chip" onClick={() => player.current?.playClip(m.start, m.end)}>

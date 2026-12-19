@@ -140,7 +140,7 @@ blockquote { color: var(--brass); font-size: 1.1rem; font-weight: 540; }
 
 .story { position: relative; height: 520svh; margin-top: -4.2rem; }
 .story-stage { position: sticky; top: 0; height: 100svh; overflow: hidden; background: radial-gradient(60vw 55vh at 72% 72%, light-dark(#fbfaf3, #1b2320), transparent 75%); }
-.pan-canvas { position: absolute; top: 0; right: max(0.5vw, calc(50vw - 42rem)); width: min(100svh, 60vw); aspect-ratio: 1; opacity: 0; transition: opacity 500ms; }
+.pan-canvas { position: absolute; top: 0; right: max(0.5vw, calc(50vw - 46rem)); width: min(100svh, 60vw); aspect-ratio: 1; opacity: 0; transition: opacity 500ms; }
 .pan-canvas.ready { opacity: 1; }
 .story-text { position: relative; height: 100%; }
 .beat { position: absolute; top: 50%; left: 0; display: grid; gap: 1.15rem; width: min(29rem, 41%); transform: translateY(calc(-50% + 2rem)); opacity: 0; pointer-events: none; transition: opacity 260ms ease-in, transform 260ms ease-in; }
@@ -248,7 +248,7 @@ blockquote { color: var(--brass); font-size: 1.1rem; font-weight: 540; }
 .ask-card progress::-webkit-progress-value { background: var(--brass); transition: width 420ms var(--out); }
 .ask-card progress::-moz-progress-bar { background: var(--brass); }
 
-.parts { position: sticky; top: 4rem; z-index: 4; display: flex; gap: 0.2rem; overflow-x: auto; scrollbar-width: none; margin-inline: -0.6rem; padding: 0.4rem 0.6rem; background: linear-gradient(var(--paper) 82%, transparent); }
+.parts { position: sticky; top: 3.9rem; z-index: 4; display: flex; gap: 0.2rem; overflow-x: auto; scrollbar-width: none; margin-inline: -0.6rem; padding: 0.4rem 0.6rem; background: linear-gradient(var(--paper) 82%, transparent); }
 .parts a { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding-inline: 0.85rem; border-radius: 0.75rem; color: var(--muted); font-weight: 560; font-size: 0.97rem; transition: color 140ms, background-color 140ms; }
 .parts a:hover { color: var(--ink); }
 .parts a[aria-current] { color: var(--ink); background: var(--sunk); }
@@ -412,13 +412,16 @@ dialog.sheet::backdrop { background: rgb(6 12 11 / 0.55); }
 
 @media (min-width: 62rem) {
   .recipe { display: grid; grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); gap: 2.6rem; }
-  .watch { position: sticky; top: 4.8rem; align-self: start; }
+  .watch { position: sticky; top: 4.4rem; align-self: start; }
+  /* Here the header is a plain bar, so that nothing shows between it and what sticks below. */
+  .site-header:has(~ main .recipe-page) { background: var(--paper); }
+  .scrolled:has(~ main .recipe-page) .masthead { width: min(100% - 2rem, 78rem); min-height: 4rem; padding: 0; transform: none; background: none; border-color: transparent; backdrop-filter: none; }
   .stage { max-height: 52svh; margin-inline: auto; }
   dialog.sheet { margin: auto; border-radius: 1.4rem; }
 }
 @media (max-width: 61.99rem) { /* only the picture sticks, so the recipe keeps most of the screen */
   .watch { display: contents; }
-  .watch .stage { position: sticky; top: 0; z-index: 11; width: 100%; max-height: 32svh; flex: none; }
+  .watch .stage { position: sticky; top: 0; z-index: 11; width: 100%; max-height: 32svh; flex: none; box-shadow: 0 0 0 0.6rem var(--paper); }
   .recipe-text { margin-top: 1.8rem; }
   .site-header:has(~ main .recipe-page) { position: static; }
   .scrolled:has(~ main .recipe-page) .masthead { transform: none; }

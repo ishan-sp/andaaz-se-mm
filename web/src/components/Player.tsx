@@ -22,7 +22,7 @@ const free: Mode = { kind: "free" };
 /** What the recipe beside the video should light up. */
 export interface Scene { step?: string; adding: string }
 
-export function Player({ ref, story, onExpired, onOpen, onScene, onRetime, lit, mini = false, scale = 1 }: {
+export function Player({ ref, story, onExpired, onOpen, onScene, onRetime, lit, mini = false, from = 0, scale = 1 }: {
   ref?: Ref<PlayerControls>;
   story: Story;
   onExpired?: () => Promise<void>;
@@ -32,6 +32,8 @@ export function Player({ ref, story, onExpired, onOpen, onScene, onRetime, lit, 
   onRetime?: (addition: Addition, start: number) => void;
   lit?: string[];
   mini?: boolean;
+  /** The picture to show before it plays. */
+  from?: number;
   scale?: number;
 }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -228,7 +230,7 @@ export function Player({ ref, story, onExpired, onOpen, onScene, onRetime, lit, 
               jumping.current = false;
             }}
             onLoadedMetadata={() => {
-              const target = wanted.current;
+              const target = wanted.current ?? (from ? { at: from, play: false } : undefined);
               wanted.current = undefined;
               if (target) go(target.at, target.play);
             }}

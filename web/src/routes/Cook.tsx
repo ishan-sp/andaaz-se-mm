@@ -134,7 +134,7 @@ export function Cook({ id, story, onExpired }: { id: string; story: Story; onExp
           {story.media.video && (
             <details>
               <summary>Watch her do it</summary>
-              <Player key={step.id} ref={player} story={story} onExpired={onExpired} scale={scale} mini />
+              <Player key={step.id} ref={player} story={story} onExpired={onExpired} scale={scale} from={step.start} mini />
               <button type="button" className="button secondary" onClick={() => player.current?.playClip(step.start, step.end)}><Icon name="play" size={12} /> Play this step</button>
             </details>
           )}
