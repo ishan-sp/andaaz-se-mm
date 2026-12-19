@@ -37,7 +37,7 @@ Evidence marked *bench* is from `evals/bench.py` on the code as it was.
 | # | Gap | Evidence | Why it matters | Fix | Size, risk |
 |---|---|---|---|---|---|
 | 1 | Amounts are read in two of the ten languages offered | *bench*: 0/8 right in Tamil, Telugu, Bengali, Gujarati, Kannada, Malayalam and Punjabi, 1/8 in Marathi. `numbers.py` held only Hindi and English words, and split words at non-Hindi vowel signs | A Tamil grandmother who says "two spoons" gets a recipe with no amounts | Number and unit words for all ten | Medium. New words could clash; the old tests guard that |
-| 2 | Common amounts are misread and labelled "She said it" | "दो टेबलस्पून" (2 tbsp) became **2 pieces**. "two table spoon" too. *bench*: 5 of 82 misread | A wrong amount with the highest trust label is the worst thing this product can do | Read split and borrowed spoon words; a unit we don't know is no longer "pieces" | Small |
+| 2 | Common amounts are misread and labelled "She said it" | "दो टेबलस्पून" (2 tbsp) became **2 pieces**. "two table spoon" too. *bench*: 5 of 82 misread | A wrong amount with the highest trust label is the worst thing this product can do | Read split and borrowed spoon words, and give packets a unit of their own | Small |
 | 3 | A garbled or impossible amount is shown as certain | *bench*: 4 wrong amounts shown as sure. Transcribe's confidence was stored on every word and never read. "1 cup salt" passed without comment | Same as above | Question it when the number itself was unclear, or far from usual for the dish. Never change it silently | Small |
 
 ### High impact

@@ -4,6 +4,9 @@ Andaaz Se is deployed and the submission materials are ready to review. **The
 entry has not been submitted.** The team’s target is **20 December, 18:00 IST**;
 the published deadline in the event brief is midnight IST at the end of 20 December.
 
+> Later work is in [ANDAZ_SE_IMPROVEMENTS.md](../ANDAZ_SE_IMPROVEMENTS.md), with current test results and deployment status. The status
+> tables below are from 19 December.
+
 ## Links
 
 - [Live app](https://main.d3aeha51twbtys.amplifyapp.com)

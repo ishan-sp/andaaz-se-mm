@@ -8,6 +8,7 @@ Built for AWS Winter Hacks (17-20 December 2026). **Work in progress.**
 - [Demo video (1:58)](https://main.d3aeha51twbtys.amplifyapp.com/demo/andaaz-se.mp4)
 - [Design](docs/superpowers/specs/2026-12-17-andaaz-se-design.md) and [interface](docs/superpowers/specs/2026-12-19-interface-design.md)
 - [Implementation plan](docs/superpowers/plans/2026-12-17-andaaz-se.md)
+- [Audit](ANDaz_SE_AUDIT.md) and [improvements, with before and after](ANDAZ_SE_IMPROVEMENTS.md)
 - [Hackathon handoff](docs/hackathon-handoff.md)
 
 ## How it works
@@ -35,7 +36,7 @@ flowchart LR
   she said to what went in.
 - An agent looks again at anything unclear: said but not seen, seen but not said, or two possible moments.
 - Vague amounts are estimated as a range against something visible, such as a spoon or the pan. Otherwise they stay
-  Unknown and become an Ask Dadi question.
+  Unknown and become an Ask Dadi question. So does a number the recording garbles, or one that can't be right, such as a cup of salt.
 - The writer model places slots, and code fills in amounts and times. A step with a number of its own is refused.
 - Every stage has a cost cap (together $2.50 per video) and saves its result, so a retry does not pay twice. If the
   speech or the video cannot be read, the other half still gives a recipe.
@@ -45,13 +46,16 @@ thing went in, why we believe each amount, open questions and a short film made 
 jump to any moment, answer or correct anything, undo it, and go back to the original. Corrections are kept as a log on
 top of the engine's timeline, which never changes. When she gives two different amounts, the app asks which is right.
 
-One page holds everything, in this order: at a glance, get ready, cook, her way (her own tips, each playable), and what
-to do if something goes wrong. It says so when the video stops before the dish is done, and lists ingredients that were
+One page holds everything: what you need, what was estimated or is missing, and her own tips, each playable. Cooking goes step
+by step beside her video. It says so when the video stops before the dish is done, and lists ingredients that were
 laid out but never seen going in. General kitchen help is always labelled as not hers, and never enters a step.
 
 One box finds, answers and fixes: "when does the milk go in?", "can I use butter?", "ghee was 3 tbsp". Code handles the
-common cases for free; a small model reads the rest. It can only suggest edits the app already has, and nothing changes
+common cases for free; a small model reads the rest. When the answer is in the picture, such as "what colour should it be?", it
+looks at nine frames of her video and plays the moment. It can only suggest edits the app already has, and nothing changes
 until a person accepts it.
+
+**Ask Dadi.** The open questions are also written in the language she spoke, in one message to send her.
 
 **How it was made.** Every recipe has a second side. It shows what the engine did to that video, on the video's own frames:
 her words and what each was read as, the contact sheets the model saw, the frames placed by their Titan embeddings, the
@@ -67,7 +71,18 @@ tab. Its video is an illustration [rendered in Blender](web/art/README.md), not 
 the video, pointing at an ingredient shows its moments on the timeline, and dragging corrects them.
 
 The browser shows where each amount comes from: From her, From the video, Confirmed, or Ask her. Cook mode includes a timer and a photo
-comparison, which describes visual similarity and does not assess food safety.
+comparison. It places your pan along hers, says how it differs and shows the moment it is most like. It does not assess food safety.
+
+## Measured offline
+
+`python evals/bench.py` is free and runs in seconds. It reads spoken amounts in ten languages and plays 14 scripted kitchens
+through the real code, with scripted model answers. So it measures our code, not the models.
+
+| | Before 20 December | Now |
+|---|---|---|
+| 72 phrases written by a model that never saw our word lists | 8 right, 4 misread | 72 right (67 at first sight) |
+| Amounts right in the kitchens | 8 of 17 | 15 of 17 |
+| Wrong amounts shown as certain | 4 | 0 (the other 2 become questions) |
 
 ## Measured smoke run
 
@@ -85,7 +100,7 @@ One run of the deployed workflow on a 28-second [gajar ka halwa excerpt by Farhe
 
 A later run of engine 2.1 on this computer, on the same excerpt ($0.16, 43 seconds), found 2/2 additions and nothing that
 was not there. Its estimates were ghee 1–2 tbsp and carrot 0.75–1.25 kg. The carrot range moved a lot between runs, so
-treat estimates as rough. The deployed app does not have this version yet.
+treat estimates as rough.
 
 The false milk led to a stricter rule: an addition nobody mentions is now left out, and asked about, unless two models
 name it independently. That rule is covered by tests and has not yet been measured on a real run. Amount estimates
@@ -104,7 +119,7 @@ stored video and derived files. The project does not bundle cooking footage.
 
 Off-camera gestures and ambiguous narration can leave quantities Unknown.
 The From her label means code read the number from her words. It understands digits and
-Hindi and English number words; amounts in other languages are offered as a question. Test recipes against the source clip.
+number words in the ten languages offered. Test recipes against the source clip.
 
 ## Try it on your computer
 
