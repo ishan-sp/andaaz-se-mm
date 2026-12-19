@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "../components/Icon";
 import { Link, useSearchParams } from "react-router";
+import { Bowl } from "../components/Bowl";
+import { PanPicture } from "../components/Pan";
 import { PhotoCoach } from "../components/CookTools";
 import { Player } from "../components/Player";
 import { StepNotes } from "../components/StepNotes";
 import type { PlayerControls } from "../components/Player";
-import { fixtureEnabled, localApi } from "../lib/api";
+import { fixtureEnabled, isSample, localApi } from "../lib/api";
 import { amountOf, timecode } from "../lib/story";
 import type { Story } from "../lib/story";
 
@@ -96,9 +99,15 @@ export function Cook({ id, story, onExpired }: { id: string; story: Story; onExp
           ))}
         </div>
       </div>
+      <div className="cook-progress" aria-hidden="true">{story.steps.map((s, n) => <span key={s.id} className={n < index ? "past" : n === index ? "on" : ""} />)}</div>
       {timers.map((t) => <RunningTimer key={t.id} timer={t} onStop={() => setTimers((all) => all.filter((x) => x.id !== t.id))} />)}
       {step ? (
         <>
+          {step.additions.length > 0 && <ul className="cook-bowls" key={step.id}>
+            {step.additions.map((a) => story.additions.find((x) => x.id === a)).map((a) => a && (
+              <li key={a.id} data-pours><Bowl name={a.name} size={132} pour />
+                <strong>{a.amount ? amountOf(a, scale) : "Not known yet"}</strong><span>{a.name}</span></li>))}
+          </ul>}
           <p className="step-counter tabular-nums">Step {index + 1} of {count}</p>
           <h1 ref={heading} tabIndex={-1} className="cook-text">{step.pieces.map((p) => {
             const a = p.addition && story.additions.find((x) => x.id === p.addition);
@@ -126,14 +135,15 @@ export function Cook({ id, story, onExpired }: { id: string; story: Story; onExp
             <details>
               <summary>Watch her do it</summary>
               <Player key={step.id} ref={player} story={story} onExpired={onExpired} scale={scale} mini />
-              <button type="button" className="button secondary" onClick={() => player.current?.playClip(step.start, step.end)}>▶ Play this step</button>
+              <button type="button" className="button secondary" onClick={() => player.current?.playClip(step.start, step.end)}><Icon name="play" size={12} /> Play this step</button>
             </details>
           )}
-          {!fixtureEnabled && !localApi && step.look_for && step.frame !== null && story.media.frames[String(step.frame)] &&
+          {!fixtureEnabled && !localApi && !isSample(id) && step.look_for && step.frame !== null && story.media.frames[String(step.frame)] &&
             <PhotoCoach key={step.id} recipeId={id} stepId={step.id} referenceUrl={story.media.frames[String(step.frame)]} />}
         </>
       ) : (
-        <div className="block">
+        <div className="block done">
+          <PanPicture at={1} />
           <h1 ref={heading} tabIndex={-1} className="cook-text">That’s the whole recipe. Taste it.</h1>
           <p>You cooked {story.title} in {count} steps, the way she does.</p>
           <Link className="button primary" to={recipePath}>Back to recipe</Link>

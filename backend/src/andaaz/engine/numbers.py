@@ -195,6 +195,10 @@ def _plain(value: float, unit: str) -> str:
     return f"{value:g}"
 
 
+PLURALS = {"cup": "cups", "pinch": "pinches", "piece": "pieces"}
+
+
 def show(q: Quantity) -> str:
     low, high = _plain(q.low, q.unit), _plain(q.high, q.unit)
-    return f"{low if low == high else f'{low}–{high}'} {q.unit}"
+    unit = PLURALS.get(q.unit, q.unit) if q.high > 1 else q.unit  # the same words as web/src/lib/story.ts
+    return f"{low if low == high else f'{low}–{high}'} {unit}"

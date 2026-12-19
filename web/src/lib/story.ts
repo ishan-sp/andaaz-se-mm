@@ -218,6 +218,8 @@ export function filmStep(cuts: Cut[], index: number, t: number): { index: number
 
 const fractions: [number, string][] = [[0.25, "¼"], [1 / 3, "⅓"], [0.5, "½"], [2 / 3, "⅔"], [0.75, "¾"]];
 
+const plurals: Record<string, string> = { cup: "cups", pinch: "pinches", piece: "pieces" };
+
 const metric = new Set(["g", "kg", "ml", "litre"]);
 
 function pretty(value: number, unit: string) {
@@ -230,7 +232,7 @@ function pretty(value: number, unit: string) {
 export function showAmount({ low, high, unit }: Amount, scale = 1) {
   const a = pretty(low * scale, unit);
   const b = pretty(high * scale, unit);
-  return `${a === b ? a : `${a}–${b}`} ${unit}`;
+  return `${a === b ? a : `${a}–${b}`} ${high * scale > 1 ? plurals[unit] ?? unit : unit}`;
 }
 
 /** An estimate always says "about". */

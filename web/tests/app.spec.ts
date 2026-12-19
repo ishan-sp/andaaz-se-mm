@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 
 const title = "Gajar ka halwa (sample data)";
@@ -23,7 +23,7 @@ test("keyboard navigation opens the sample and cooks step by step", async ({ pag
   await page.getByRole("button", { name: "Start 5 min timer" }).click();
   await expect(page.getByRole("timer")).toHaveText(/^(5:00|4:59)$/);
   await page.getByRole("button", { name: "2×" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("6–8 cup carrot");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("6–8 cups carrot");
   await page.reload();
   await expect(page.getByText("Step 2 of 5")).toBeVisible();
   await expect(page.getByRole("timer")).toHaveText(/^4:5/);
@@ -85,13 +85,15 @@ test("a pending fixture shows a loading message before the recipe", async ({ pag
 });
 
 test("fixture mode can be turned off without showing sample data as live", async ({ page }) => {
-  await page.goto(`${live}/recipes/sample`);
+  await page.goto(`${live}/recipes/my-own`);
   await expect(page.getByRole("alert")).toContainText("Recipe service isn’t connected");
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   await expect(page.getByRole("heading", { name: title })).toHaveCount(0);
+  await page.goto(`${live}/recipes/sample`); // the sample is labelled as one, and needs no account
+  await expect(page.getByText("This is a sample with an illustrated video.")).toBeVisible();
 });
 
-test("the sample shows evidence and search, but cannot be changed", async ({ page }) => {
+test("the sample shows evidence and search, and a change stays in the tab", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/recipes/sample");
   await page.getByRole("searchbox").fill("doodh");
@@ -104,10 +106,65 @@ test("the sample shows evidence and search, but cannot be changed", async ({ pag
   await page.getByRole("button", { name: "2 tbsp ghee" }).press("Enter");
   const sheet = page.getByRole("dialog", { name: "ghee" });
   await expect(sheet).toContainText("do chammach ghee");
-  await expect(sheet.getByRole("button", { name: /Save/ })).toHaveCount(0);
+  await sheet.getByLabel("Amount").fill("3");
+  await sheet.getByRole("button", { name: "Save 3 tbsp" }).click();
+  await expect(sheet.getByRole("status")).toContainText("Saved");
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "3 tbsp ghee" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+});
+
+test("dragging puts a missed ingredient into the recipe and moves one that is in the wrong place", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/recipes/sample");
+  const strip = page.locator(".strip");
+  const drag = async (from: Locator, share: number, down: number) => {
+    await from.scrollIntoViewIfNeeded();
+    const [a, b] = [(await from.boundingBox())!, (await strip.boundingBox())!];
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width * share, down ? b.y + b.height / 2 : a.y + a.height / 2, { steps: 8 });
+  };
+  await drag(page.getByRole("button", { name: "Add khoya to the recipe" }), 0.62, 1);
+  await expect(page.getByText("It went in here")).toBeVisible();
+  await page.mouse.up();
+  await expect(page.locator(".line h3", { hasText: "khoya" })).toBeVisible();
+
+  const carrot = page.getByRole("button", { name: /carrot goes in at/ });
+  const before = await carrot.getAttribute("aria-label");
+  await drag(carrot, 0.5, 0);
+  await page.mouse.up();
+  await expect(carrot).toHaveAccessibleName(/1:0\d$/);
+  await page.getByRole("button", { name: "Undo" }).first().click();
+  await expect(carrot).toHaveAttribute("aria-label", before!);
+});
+
+test("the theme follows the device until someone chooses, and the choice stays", async ({ page }) => {
+  const paper = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  const light = await paper();
+  await page.getByRole("button", { name: "Use the dark theme" }).click();
+  await expect.poll(paper).not.toBe(light);
+  await page.reload();
+  expect(await paper()).not.toBe(light);
+  await page.getByRole("button", { name: "Use the light theme" }).click();
+  await expect.poll(paper).toBe(light);
+});
+
+test("the start page cooks as it scrolls, and shows everything at once when motion is unwanted", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".pan-canvas.ready")).toBeVisible();
+  const shown = page.locator(".beat.on");
+  await expect(shown).toContainText("Her hands know how much.");
+  await page.evaluate(() => scrollTo(0, innerHeight * 1.3));
+  await expect(shown).toContainText("thoda sa");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  await expect(shown).toHaveCount(5);
+  await expect(page.locator(".pan-canvas")).toHaveCount(0);
 });
 
 /** Pretends to be the API at the edge of the browser, so errors can be staged. */

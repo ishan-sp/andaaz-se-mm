@@ -1,6 +1,8 @@
 import type { Change, Reply, Story } from "./story";
 
+/** Always the illustrated sample, with or without the service. It opens without signing in. */
 export const sampleRecipeId = "sample";
+export const isSample = (id: string) => id === sampleRecipeId;
 /** The server started by `python -m andaaz.local`. Never part of a production build. */
 export const localApi: string | undefined = import.meta.env.DEV ? import.meta.env.VITE_LOCAL_API : undefined;
 export const fixtureEnabled = import.meta.env.VITE_USE_FIXTURE !== "false";
@@ -123,6 +125,7 @@ export async function getRecipe(id: string): Promise<RecipeState | null> {
     };
     return states[id] ? { status: states[id] } : null;
   }
+  if (isSample(id)) return { status: "READY" };
   try {
     return await request<RecipeState>(recipePath(id));
   } catch (error) {
@@ -131,13 +134,19 @@ export async function getRecipe(id: string): Promise<RecipeState | null> {
   }
 }
 
+/** The recipe is the fixture the engine writes. Its video is rendered by web/art/halwa.py. */
+async function sample(): Promise<Story> {
+  const story = (await import("./fixture.json")).default as Story;
+  return { ...story, media: { video: "/sample/halwa.mp4", frames: { "2": "/sample/counter.webp" }, expires_in: 1e9 } };
+}
+
 export async function getStory(id: string): Promise<Story> {
-  if (fixtureEnabled) return (await import("./fixture.json")).default as Story;
+  if (fixtureEnabled || isSample(id)) return (await import("./sandbox")).sandboxStory(await sample());
   return request<Story>(`${recipePath(id)}/story`);
 }
 
 export async function askRecipe(id: string, text: string, at: number): Promise<Reply> {
-  if (fixtureEnabled) throw new Error("The sample can only be searched. Upload a recording to ask and fix.");
+  if (fixtureEnabled || isSample(id)) return (await import("./sandbox")).sandboxAsk(await getStory(id), text, at);
   return request<Reply>(`${recipePath(id)}/ask`, { method: "POST", body: JSON.stringify({ text, at }) });
 }
 
@@ -145,6 +154,7 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Sends one change. The key makes it safe to try again when the reply was lost. */
 export async function changeStory(id: string, version: number, change: Change, key: string): Promise<Story> {
+  if (fixtureEnabled || isSample(id)) return (await import("./sandbox")).sandboxChange(await sample(), change);
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await request<Story>(`${recipePath(id)}/edits`, {

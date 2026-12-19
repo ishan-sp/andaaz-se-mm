@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
+import { PanPicture } from "../components/Pan";
 import { createRecipe, deleteRecipe, fixtureEnabled, liveConfigured, localApi, sampleRecipeId, startRecipe, uploadVideo } from "../lib/api";
 
 const languages = [
@@ -19,6 +20,8 @@ function videoError(video: File | null) {
   return "";
 }
 
+const size = (bytes: number) => bytes < 1_048_576 ? `${Math.ceil(bytes / 1024)} KB` : `${Math.round(bytes / 1_048_576)} MB`;
+
 export function NewRecording() {
   const navigate = useNavigate();
   const cache = useQueryClient();
@@ -29,6 +32,13 @@ export function NewRecording() {
   const [activity, setActivity] = useState("");
   const [submitError, setSubmitError] = useState("");
   const error = videoError(video);
+  const [preview, setPreview] = useState<string>();
+  useEffect(() => {
+    if (!video || error) { setPreview(undefined); return; }
+    const url = URL.createObjectURL(video);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [video, error]);
   const ready = Boolean(title.trim() && video && !error && selected.length && consent);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -95,8 +105,11 @@ export function NewRecording() {
                 placeholder="e.g. Dadi’s gajar ka halwa" maxLength={150} required
               />
             </label>
-            <label className="field">
+            <label className={`field drop ${preview ? "filled" : ""}`}>
               <span>Cooking video</span>
+              {preview ? <video src={preview} muted playsInline autoPlay loop aria-hidden="true" /> : <PanPicture at={0} />}
+              <span className="drop-text">{video ? <><strong>{video.name}</strong><br />{size(video.size)} · choose another</>
+                : <><strong>Drop her video here</strong><br />or choose a file</>}</span>
               <input
                 type="file" accept="video/*" required
                 aria-invalid={Boolean(error)}

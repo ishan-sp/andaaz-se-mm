@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "./Icon";
 import { showAmount, timecode } from "../lib/story";
 import type { Amount, Answer, Question, Story } from "../lib/story";
 import { AmountForm } from "./AmountForm";
@@ -52,7 +53,7 @@ export function AskDadi({ story, saving, onAnswer, onPlay, onFilm }: {
       <div className="row">
         {onPlay ? (
           <button type="button" className="chip" onClick={() => onPlay(question.start, question.end)}>
-            ▶ Watch this moment · {timecode(question.start)}</button>
+            <Icon name="play" size={12} /> Watch this moment · {timecode(question.start)}</button>
         ) : <span className="quiet">At {timecode(question.start)}</span>}
       </div>
       {story.read_only ? <p className="quiet">{story.read_only}</p> : (
@@ -104,7 +105,7 @@ function Choices({ question, saving, onAnswer, onPlay }: {
       <div className="block">
         {question.options.map((o) => (
           <div className="row" key={o.value}>
-            {onPlay && <button type="button" className="chip" onClick={() => onPlay(o.start!, o.end!)}>▶ {o.label} · {timecode(o.start!)}</button>}
+            {onPlay && <button type="button" className="chip" onClick={() => onPlay(o.start!, o.end!)}><Icon name="play" size={12} /> {o.label} · {timecode(o.start!)}</button>}
             <button type="button" className="button secondary" disabled={saving} onClick={() => void onAnswer({ choice: o.value })}>
               It was {o.label.toLowerCase()}</button>
           </div>

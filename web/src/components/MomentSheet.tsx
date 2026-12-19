@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { Icon } from "./Icon";
 import { amountOf, showAmount, timecode } from "../lib/story";
 import type { Addition, Change, Story } from "../lib/story";
 import { AmountForm } from "./AmountForm";
@@ -73,7 +74,7 @@ export function MomentSheet({ story, addition, from, notice, saving, onChange, o
       <div className="row">
         {story.media.video && addition.moments.map((m, n) => (
           <button key={m.id} type="button" className="chip" onClick={() => player.current?.playClip(m.start, m.end)}>
-            ▶ {addition.moments.length > 1 ? `Part ${n + 1}` : "Watch it go in"} · {timecode(m.start)}–{timecode(m.end)}</button>
+            <Icon name="play" size={12} /> {addition.moments.length > 1 ? `Part ${n + 1}` : "Watch it go in"} · {timecode(m.start)}–{timecode(m.end)}</button>
         ))}
         {addition.moments.length === 1 && addition.pours > 1 && <span className="quiet">Added in {addition.pours} parts</span>}
       </div>

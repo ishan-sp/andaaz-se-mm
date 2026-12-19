@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { askRecipe } from "../lib/api";
+import { Icon } from "./Icon";
 import { matches, timecode } from "../lib/story";
 import type { Change, Story } from "../lib/story";
 
@@ -36,7 +37,7 @@ export function OneBox({ id, story, text, onText, now, saving, onPlay, onChange 
         <div className="row">
           {lines.slice(0, 3).map((l) => (
             <button key={l.start} type="button" className="chip" disabled={!onPlay}
-              onClick={() => onPlay?.(l.start, l.end)}>▶ {timecode(l.start)} “{l.text}”</button>
+              onClick={() => onPlay?.(l.start, l.end)}><Icon name="play" size={12} /> {timecode(l.start)} “{l.text}”</button>
           ))}
         </div>
       )}
@@ -56,7 +57,7 @@ export function OneBox({ id, story, text, onText, now, saving, onPlay, onChange 
               }}>Yes, save it</button>}
               {reply.moments.map((m) => (
                 <button key={`${m.label}-${m.start}`} type="button" className="chip" disabled={!onPlay}
-                  onClick={() => onPlay?.(m.start, m.end)}>▶ {m.label} · {timecode(m.start)}</button>
+                  onClick={() => onPlay?.(m.start, m.end)}><Icon name="play" size={12} /> {m.label} · {timecode(m.start)}</button>
               ))}
               <button type="button" className="button secondary" onClick={() => { ask.reset(); onText(""); }}>
                 {change ? "No" : "Clear"}</button>

@@ -20,7 +20,7 @@ export default function LiveAuth({ children }: { children: ReactNode }) {
     <Authenticator loginMechanisms={["email"]} signUpAttributes={["email"]}>
       {({ signOut, user }) => (
         <div key={user?.userId}>
-          <div className="page account-bar">
+          <div className="account-bar">
             <button className="button secondary" type="button" onClick={() => {
               cache.clear();
               signOut?.();

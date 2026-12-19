@@ -1,6 +1,7 @@
 .claude/
 .env*
 *.mp4
+!web/public/sample/halwa.mp4
 *.mov
 *.webm
 *.flac

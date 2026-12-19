@@ -6,7 +6,7 @@ Built for AWS Winter Hacks (17-20 December 2026). **Work in progress.**
 
 - [Live app](https://main.d3aeha51twbtys.amplifyapp.com)
 - [Demo video (1:58)](https://main.d3aeha51twbtys.amplifyapp.com/demo/andaaz-se.mp4)
-- [Design](docs/superpowers/specs/2026-12-17-andaaz-se-design.md)
+- [Design](docs/superpowers/specs/2026-12-17-andaaz-se-design.md) and [interface](docs/superpowers/specs/2026-12-19-interface-design.md)
 - [Implementation plan](docs/superpowers/plans/2026-12-17-andaaz-se.md)
 - [Hackathon handoff](docs/hackathon-handoff.md)
 
@@ -53,6 +53,10 @@ One box finds, answers and fixes: "when does the milk go in?", "can I use butter
 common cases for free; a small model reads the rest. It can only suggest edits the app already has, and nothing changes
 until a person accepts it.
 
+The start page and a sample recipe are open to everyone. The sample can be changed freely, and changes stay in the browser
+tab. Its video is an illustration [rendered in Blender](web/art/README.md), not footage. On the recipe page the text follows
+the video, pointing at an ingredient shows its moments on the timeline, and dragging corrects them.
+
 The browser shows where each amount comes from: From her, From the video, Confirmed, or Ask her. Cook mode includes a timer and a photo
 comparison, which describes visual similarity and does not assess food safety.
 
@@ -83,7 +87,7 @@ have not been checked against weighed ingredients. This is one excerpt, not an a
 
 ## Privacy and limits
 
-Recipe routes require a Cognito token. DynamoDB keys are scoped to the signed-in
+Recipe routes require a Cognito token. The public sample never reaches the API. DynamoDB keys are scoped to the signed-in
 user and media is private, with short-lived signed links and 30-day object
 expiration. The upload form asks for consent; the configured Bedrock inference
 profile may process frames outside India. Deleting a recipe also removes its

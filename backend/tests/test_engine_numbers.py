@@ -42,4 +42,4 @@ def test_leaves_ordinary_text_alone(text):
 
 
 def test_show():
-    assert show(parse_amount("2-3 cups")) == "2–3 cup" and show(parse_amount("1.5 kg")) == "1.5 kg"
+    assert show(parse_amount("2-3 cups")) == "2–3 cups" and show(parse_amount("1.5 kg")) == "1.5 kg"

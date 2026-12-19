@@ -109,8 +109,8 @@ def test_the_old_answers_route_goes_through_the_same_code(ready):
     q = next(x for x in story(ready)["questions"] if "cardamom" in x["prompt"])
     status, data = request("POST /recipes/{id}/answers", rid,
                            {"questionId": q["id"], "low": 1, "high": 2, "unit": "pinch", "version": 0})
-    assert status == 200 and data["version"] == 1 and "1–2 pinch cardamom" in json.dumps(data, ensure_ascii=False)
-    assert story(ready)["history"]["entries"][0]["text"] == "cardamom: 1–2 pinch"
+    assert status == 200 and data["version"] == 1 and "1–2 pinches cardamom" in json.dumps(data, ensure_ascii=False)
+    assert story(ready)["history"]["entries"][0]["text"] == "cardamom: 1–2 pinches"
 
 
 def test_a_plain_failure_reason_reaches_the_screen(api):  # noqa: F811
