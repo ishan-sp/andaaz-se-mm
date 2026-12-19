@@ -16,9 +16,10 @@ from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..contracts import Quantity, Recipe
-from ..agents.coach import compare_photo, jpeg_bytes
+from ..agents import coach as pan
 from ..engine import assistant, corrections, story
 from ..engine.contracts import Correction, Timeline
+from ..engine.index import FrameIndex
 from ..engine.llm import Models
 from ..engine.view import TimelineView
 from ..transcript import LANGUAGES, frame_name
@@ -80,6 +81,7 @@ class Ask(BaseModel):
 
     text: str = Field(min_length=1, max_length=300)
     at: float = Field(0, ge=0, allow_inf_nan=False)
+    before: str = Field("", max_length=700)  # the last question and its answer
 
 
 class Measure(BaseModel):
@@ -231,16 +233,7 @@ def how_it_was_made(item: dict, sub: str, recipe_id: str, s3, bucket: str) -> di
     from ..engine import making  # it draws pictures, which no other request needs
 
     prefix = f"work/{sub}/{recipe_id}"
-
-    def read(path: str) -> bytes | None:
-        try:
-            with s3.get_object(Bucket=bucket, Key=f"{prefix}/{path}")["Body"] as data:
-                return data.read()
-        except ClientError as exc:
-            if exc.response["Error"]["Code"] in ("NoSuchKey", "404"):
-                return None
-            raise
-
+    read = opener(s3, bucket, prefix)
     if saved := read("making.json"):
         made = json.loads(saved)
         made["image"] = s3.generate_presigned_url(
@@ -250,15 +243,7 @@ def how_it_was_made(item: dict, sub: str, recipe_id: str, s3, bucket: str) -> di
     if tl is None:
         raise RequestError(404, "The recording is no longer kept, so there is nothing left to show.")
     made = making.build(tl, json.loads(read("signals.json") or b"{}"))
-
-    def frame(t: float) -> bytes:
-        data = read(f"frames/{frame_name(t)}")
-        if data is None:
-            raise FileNotFoundError
-        return data
-
-    last = max(0.0, (int(tl.duration * 2) - 1) / 2)
-    picture, made["frames"] = making.storyboard(frame, making.frame_times(made, last, 96))
+    picture, made["frames"] = making.storyboard(framer(read), making.frame_times(made, last_frame(tl.duration), 96))
     made["image"] = "data:image/jpeg;base64," + base64.b64encode(picture).decode()
     return made
 
@@ -285,7 +270,7 @@ def tell(item: dict, tl: Timeline | None, sub: str, recipe_id: str, store: Recip
             made.read_only, made.reread = OLDER, exists(s3, bucket, f"raw/{sub}/{recipe_id}/source")
     else:
         made = story.build(tl, store.measures(sub))
-        last = max(0.0, (int(tl.duration * 2) - 1) / 2)
+        last = last_frame(tl.duration)
         times = {t for a in made.additions for t in a.frames} | {w.frame for w in made.waiting} | {s.frame for s in made.steps if s.frame is not None}
         made.media = story.Media(video=sign("proxy.mp4"), expires_in=LINK_S, frames={
             f"{t:g}": sign(f"frames/{frame_name(min(round(t * 2) / 2, last))}") for t in sorted(times)})
@@ -373,7 +358,33 @@ MAX_ASKS = 100  # per recipe, so nobody can run up a bill
 
 
 def question_models() -> Models:
-    return Models(assistant.CAP)
+    return Models(assistant.CAP, lambda: 100)  # API Gateway stops waiting after 25 seconds anyway
+
+
+def opener(s3, bucket: str, prefix: str):
+    """Reads this recipe's files. None if one is missing."""
+    def read(path: str) -> bytes | None:
+        try:
+            with s3.get_object(Bucket=bucket, Key=f"{prefix}/{path}")["Body"] as data:
+                return data.read()
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] in ("NoSuchKey", "404"):
+                return None
+            raise
+    return read
+
+
+def framer(read):
+    def frame(t: float) -> bytes:
+        data = read(f"frames/{frame_name(t)}")
+        if data is None:
+            raise FileNotFoundError(frame_name(t))
+        return data
+    return frame
+
+
+def last_frame(duration: float) -> float:
+    return max(0.0, (int(duration * 2) - 1) / 2)
 
 
 def ask(event: dict, item: dict, sub: str, recipe_id: str, store: RecipeStore, s3, bucket: str) -> dict:
@@ -390,8 +401,15 @@ def ask(event: dict, item: dict, sub: str, recipe_id: str, store: RecipeStore, s
             raise RequestError(429, "This recipe has reached its limit of questions.")
         return ready
 
+    read = opener(s3, bucket, f"work/{sub}/{recipe_id}")
+
+    def index() -> FrameIndex | None:  # recipes made before this was kept are looked at where they are paused
+        data = read("index.npz")
+        return FrameIndex.load(data) if data else None
+
     try:
-        reply = assistant.ask(tl, request.text, request.at, models)
+        reply = assistant.ask(tl, request.text, request.at, models, assistant.Eyes(framer(read), last_frame(tl.duration), index),
+                              request.before)
     except RequestError:
         raise
     except Exception as exc:
@@ -432,23 +450,33 @@ def coach(event: dict, item: dict, sub: str, recipe_id: str, store: RecipeStore,
         raise Conflict
     photo = body(event, CoachPhoto)
     try:
-        image = jpeg_bytes(photo.imageBase64)
+        image = pan.jpeg_bytes(photo.imageBase64)
     except ValueError as exc:
         raise RequestError(400, str(exc)) from exc
     recipe = Recipe.model_validate_json(item["recipe"])
     step = next((step for step in recipe.steps if step.id == photo.stepId), None)
     if step is None:
         raise RequestError(404, "Step not found.")
-    if not step.look_for or step.reference_frame is None:
-        return response(200, {"verdict": "cannot_tell", "advice": "This step has no visual reference to compare."})
-    key = f"work/{sub}/{recipe_id}/frames/{frame_name(step.reference_frame)}"
-    try:
-        with s3.get_object(Bucket=bucket, Key=key)["Body"] as reference:
-            frame = reference.read()
-    except s3.exceptions.NoSuchKey:
-        return response(200, {"verdict": "cannot_tell", "advice": "The reference image is no longer available."})
+    if step.reference_frame is None:
+        return response(200, {"verdict": "cannot_tell", "advice": "There is no picture of her pan at this step."})
+    prefix = f"work/{sub}/{recipe_id}"
+    read = opener(s3, bucket, prefix)
+    times = pan.her_frames(step.start, step.reference_frame)
+    if read(f"frames/{frame_name(times[-1])}") is None:
+        return response(200, {"verdict": "cannot_tell", "advice": "Her video is no longer kept, so there is nothing to compare with."})
+    tl = timeline_of(item, sub, recipe_id, s3, bucket)
+    heat = next((s.heat for s in story.build(tl).steps if s.id == step.id), None) if tl else None
     store.reserve_coaching(sub, datetime.now(IST).date().isoformat())
-    return response(200, compare_photo(image, frame, step.look_for).model_dump(mode="json"))
+    try:
+        result = pan.compare_photo(image, times, framer(read), step.look_for, heat, Models(pan.CAP, lambda: 100))
+    except Exception as exc:
+        log.warning("photo not compared: %s", type(exc).__name__)
+        raise RequestError(503, "The photo couldn't be compared just now. Try again in a moment.") from exc
+    data = result.model_dump(mode="json")
+    if result.match is not None:
+        data["matchUrl"] = s3.generate_presigned_url(
+            "get_object", Params={"Bucket": bucket, "Key": f"{prefix}/frames/{frame_name(result.match)}"}, ExpiresIn=LINK_S)
+    return response(200, data)
 
 
 def delete_recipe(sub: str, recipe_id: str, store: RecipeStore, s3, bucket: str) -> dict:

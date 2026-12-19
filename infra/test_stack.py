@@ -81,7 +81,7 @@ def test_each_stage_may_call_only_its_own_models(template):
                 allowed[stage] = {m for m in ("haiku-4-5", "sonnet-4-6", "titan-embed-image") if m in text}
     assert allowed == {"Annotate": {"haiku-4-5"}, "Observe": {"haiku-4-5", "titan-embed-image"},
                        "Resolve": {"sonnet-4-6", "titan-embed-image"}, "Measure": {"sonnet-4-6"},
-                       "Compose": {"sonnet-4-6"}, "Api": {"haiku-4-5", "sonnet-4-6"}}
+                       "Compose": {"sonnet-4-6"}, "Api": {"haiku-4-5", "sonnet-4-6", "titan-embed-image"}}
 
 
 def test_functions_have_the_settings_they_need(template):

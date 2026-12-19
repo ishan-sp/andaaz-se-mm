@@ -228,7 +228,7 @@ class AndaazStack(Stack):
         bucket.grant_delete(api_fn, "work/*")
         api_fn.add_to_role_policy(iam.PolicyStatement(
             actions=["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
-            resources=fast + sonnet,  # questions, and comparing photos
+            resources=fast + sonnet + embed,  # questions, finding a moment, and comparing photos
         ))
         machine.grant_start_execution(api_fn)
 

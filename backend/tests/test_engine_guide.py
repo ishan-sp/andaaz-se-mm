@@ -6,10 +6,13 @@ import pytest
 from andaaz import sample
 from andaaz.contracts import Quantity, Word
 from andaaz.engine import assistant, corrections, guide, measure, questions, story
+from andaaz.engine.story import build
 from andaaz.engine.annotate import _mention
-from andaaz.engine.contracts import Event, Item, Laid, RawAmount, RawHelp, RawMention, RawSpread
+from andaaz.engine.contracts import Event, Item, Laid, RawAmount, RawHelp, RawLines, RawMention, RawSpread
+from andaaz.engine.index import FrameIndex
 from andaaz.engine.numbers import count, kitchen, show
 from andaaz.engine.reconcile import reconcile
+from tests.kitchen import jpeg
 
 
 def add(n, start, end, name):
@@ -192,3 +195,87 @@ def test_also_means_a_missing_ingredient_here(tl):
     assert r.text == "almond added"
     reply = ask(tl, "how long?", kind="answer", text="Five minutes (step s2), then s3.")
     assert reply.text == "Five minutes (step 2), then step 3."
+
+
+# --- a look at the video -----------------------------------------------------------------
+
+class Sees:
+    """The cheap model asks for a look, the stronger one answers from the picture."""
+
+    def __init__(self, sight, **raw):
+        self.raw = assistant.RawReply(kind="look", look_for="dark orange carrots", **raw)
+        self.sight, self.times, self.embedded = assistant.RawSight(**sight), None, 0
+
+    def ask(self, role, system, prompt, schema, **kwargs):
+        if schema is assistant.RawReply:
+            self.prompt = prompt
+            return self.raw
+        self.times = kwargs["about"]["times"]
+        return self.sight
+
+    def embed(self, text):
+        self.embedded += 1
+        return [0, 1]
+
+
+def looked(tl, gate, index=None, at=50, **kwargs):
+    eyes = assistant.Eyes(lambda t: jpeg(), 119.5, lambda: index)
+    return assistant.ask(tl, "what colour should it be?", at, lambda: gate, eyes, **kwargs)
+
+
+def test_the_box_finds_the_moment_and_shows_it(tl):
+    gate = Sees({"seen": True, "text": "Deep orange, almost red.", "frames": [4, 5, 6]})
+    r = looked(tl, gate, FrameIndex([float(t) for t in range(120)], [[0.0, 1.0] if t == 70 else [1.0, 0.0] for t in range(120)]))
+    assert (r.kind, r.source, r.text) == ("answer", "video", "Deep orange, almost red.") and gate.embedded == 1
+    assert 70 in gate.times and r.moments and len(gate.times) <= 9
+    assert all(0 <= m.start < m.end <= tl.duration for m in r.moments)
+
+
+def test_without_an_index_it_looks_where_the_video_is(tl):
+    gate = Sees({"seen": True, "text": "Orange.", "frames": [5]})
+    looked(tl, gate, at=119)
+    assert gate.embedded == 0 and gate.times[-1] == 119.5 and gate.times[0] >= 115
+
+
+def test_seeing_nothing_claims_nothing(tl):
+    for sight in ({"seen": False, "text": "Orange."}, {"seen": True, "text": "Orange.", "frames": [12]}):
+        r = looked(tl, Sees(sight))
+        assert r.kind == "unclear" and "Orange" not in r.text
+
+
+def test_a_number_read_off_a_picture_is_not_repeated(tl):
+    r = looked(tl, Sees({"seen": True, "text": "She used 2 cups.", "frames": [1]}))
+    assert "2" not in r.text and r.moments
+
+
+def test_a_follow_up_knows_what_came_before(tl):
+    gate = Sees({"seen": True, "text": "Orange.", "frames": [1]})
+    looked(tl, gate, before="They asked: when does milk go in?")
+    assert "when does milk go in" in gate.prompt
+
+
+# --- her questions, in her language -------------------------------------------------------
+
+def test_questions_reach_her_in_her_own_language(tl):
+    asks = tl.questions
+    milk = next(q for q in asks if q.kind == "same_or_more")
+    lines = [{"id": milk.id, "text": "यह दूध उसी 1 लीटर में से था?"}, {"id": asks[0].id, "text": "What did you add?"},
+             {"id": asks[1].id, "text": "क्या 2 किशमिश डाली थी?"}, {"id": "q-made-up", "text": "नमस्ते"}]
+    made = guide.in_her_language(asks, "hi-IN", Fake(RawLines(lines=lines)))
+    assert list(made) == [milk.id]  # not her script, a number that was never there, and an invented question are dropped
+    assert guide.in_her_language(asks, "hi-IN", Fake(RuntimeError())) == {}
+    assert guide.in_her_language(asks, None, None) == {}
+
+
+def test_her_language_is_the_one_she_speaks():
+    def words(**n):
+        return [Word(i=0, text="x", start=0, end=1, confidence=1, language=code.replace("_", "-")) for code, k in n.items() for _ in range(k)]
+    assert guide.language_of(words(en_IN=7, ta_IN=3), ["ta-IN", "en-IN"]) == "ta-IN"
+    assert guide.language_of(words(en_IN=9, hi_IN=1), ["hi-IN", "en-IN"]) is None
+    assert guide.language_of([], ["bn-IN"]) == "bn-IN" and guide.language_of([], ["en-IN"]) is None
+
+
+def test_a_question_that_changed_is_not_shown_with_old_words(tl):
+    assert all(q.hers for q in build(tl).questions)
+    tl.questions[0].prompt = "Something else?"
+    assert build(tl).questions[0].hers is None

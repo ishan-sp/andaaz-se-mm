@@ -9,7 +9,7 @@ from botocore.exceptions import ClientError, ReadTimeoutError
 from moto import mock_aws
 from PIL import Image
 
-from andaaz.agents.coach import CoachingResult
+from andaaz.agents import coach
 from andaaz.api import handler
 from andaaz.api.handler import dispatch
 from andaaz.api.store import RecipeStore
@@ -59,6 +59,12 @@ def create(api):
     recipe_id = data["recipeId"]
     s3.put_object(Bucket=BUCKET, Key=f"raw/user-a/{recipe_id}/source", Body=b"test", ContentType="video/mp4")
     return recipe_id, data["upload"]
+
+
+def picture(colour):
+    out = BytesIO()
+    Image.new("RGB", (8, 8), colour).save(out, "JPEG")
+    return out.getvalue()
 
 
 def make_ready(table, recipe_id):
@@ -208,20 +214,46 @@ def test_coach_compares_only_the_owners_reference_and_does_not_store_the_photo(a
     payload["steps"][0]["look_for"] = "Carrots look orange and soft."
     table.update_item(Key=key, UpdateExpression="SET recipe = :r",
                       ExpressionAttributeValues={":r": json.dumps(payload)})
-    reference = f"work/user-a/{recipe_id}/frames/000002000.jpg"
-    s3.put_object(Bucket=BUCKET, Key=reference, Body=b"reference")
-    sample = BytesIO()
-    Image.new("RGB", (8, 8), "blue").save(sample, "JPEG")
-
-    def compare(photo, original, cue):
-        assert photo == sample.getvalue() and original == b"reference"
-        assert cue == "Carrots look orange and soft."
-        return CoachingResult(verdict="not_yet", advice="The colors don’t match.")
-
-    monkeypatch.setattr(handler, "compare_photo", compare)
+    body = {"stepId": "stir", "imageBase64": base64.b64encode(picture("blue")).decode()}
     route = "POST /recipes/{id}/coach"
-    body = {"stepId": "stir", "imageBase64": base64.b64encode(sample.getvalue()).decode()}
+    assert request(route, recipe_id, body)[1]["verdict"] == "cannot_tell"  # her video is gone
+    for t in range(0, 2500, 500):
+        s3.put_object(Bucket=BUCKET, Key=f"work/user-a/{recipe_id}/frames/{t:09d}.jpg", Body=picture("orange"))
+    asked = []
+
+    class Stub:
+        def __init__(self, cap, seconds_left):
+            assert cap <= 0.05
+
+        def ask(self, role, system, prompt, schema, **kwargs):
+            asked.append(prompt)
+            return schema(comparable=True, closest=2, colour="paler", moisture="wetter")
+
+    monkeypatch.setattr(handler, "Models", Stub)
     assert request(route, recipe_id, body, sub="user-b")[0] == 404
     assert request(route, recipe_id, {**body, "imageBase64": "invalid"})[0] == 400
-    assert request(route, recipe_id, body)[1]["verdict"] == "not_yet"
-    assert s3.list_objects_v2(Bucket=BUCKET)["KeyCount"] == 2
+    reply = request(route, recipe_id, body)[1]
+    assert reply["verdict"] == "not_yet" and "earlier in this step" in reply["advice"] and "orange and soft" in reply["advice"]
+    assert reply["match"] == 0.5 and f"work/user-a/{recipe_id}/frames/000000500.jpg" in reply["matchUrl"]
+    assert "orange and soft" in asked[0][0]["text"] and len(asked) == 1
+    assert s3.list_objects_v2(Bucket=BUCKET)["KeyCount"] == 6  # the photo is not among them
+
+
+@pytest.mark.parametrize("seen,verdict,says", [
+    ({}, "ready", "looks like hers"), ({"colour": "darker"}, "past", "Lower the flame"), ({"moisture": "drier"}, "past", "drier"),
+    ({"colour": "darker", "moisture": "wetter"}, "not_yet", "darker and wetter"), ({"comparable": False}, "cannot_tell", "straight above")])
+def test_code_decides_what_a_difference_means(seen, verdict, says):
+    r = coach.judge(coach.Comparison(**{"comparable": True, "closest": 9} | seen), [float(t) for t in range(9)], None, "Low flame")
+    assert r.verdict == verdict and says in r.advice and r.match is None
+
+
+def test_a_pan_like_her_first_frame_is_never_ready():
+    """A real model once called a pan with only ghee the same as one full of carrots."""
+    times = [float(t) for t in range(9)]
+    r = coach.judge(coach.Comparison(comparable=True, closest=1), times, None, None)
+    assert r.verdict == "not_yet" and r.match == 0 and "earlier" in r.advice
+
+
+def test_her_frames_end_where_she_moved_on():
+    assert coach.her_frames(40, 60)[0] == 40 and coach.her_frames(40, 60)[-1] == 60 and len(coach.her_frames(40, 60)) == 9
+    assert coach.her_frames(0, 0) == [0] and coach.her_frames(59, 60)[0] == 52
