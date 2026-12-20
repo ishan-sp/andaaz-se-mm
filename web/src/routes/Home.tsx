@@ -6,7 +6,6 @@ import { Icon } from "../components/Icon";
 import { Jaali } from "../components/Jaali";
 import { Moving } from "../components/Moving";
 import { PanPlay } from "../components/Pan";
-import { sampleRecipeId } from "../lib/api";
 import { action, flameFor, pictureFor } from "../lib/pantry";
 
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -63,7 +62,7 @@ function Hero() {
           </div>
           <div className="actions">
             <Link className="button primary" viewTransition to="/new">Upload a video <Icon name="arrow" /></Link>
-            <Link className="button quiet-button" viewTransition to={`/recipes/${sampleRecipeId}`}>See an example</Link>
+            <Link className="button quiet-button" viewTransition to="/examples">See an example</Link>
           </div>
           <div className="panel-dots">
             <button type="button" className="round plain" aria-label={playing ? "Pause the panels" : "Play the panels"} onClick={() => setPlaying(!playing)}>

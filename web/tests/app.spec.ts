@@ -15,6 +15,9 @@ test("keyboard navigation opens the sample and cooks step by step", async ({ pag
 
   await page.getByRole("link", { name: "See an example" }).focus();
   await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Example recipes" })).toBeVisible();
+  await page.getByRole("link", { name: /Gajar ka halwa/ }).focus();
+  await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   await page.getByRole("link", { name: "Start cooking" }).first().click();
   await expect(page.getByText("Step 1 of 5")).toBeVisible();
@@ -334,4 +337,23 @@ test("the kadhai stays to the right of the words, from a tablet to the widest sc
     expect(pan!.x + pan!.width * 0.05, `${width} wide`).toBeGreaterThanOrEqual(words!.x + words!.width);
     expect(pan!.x + pan!.width * 0.98, `${width} wide`).toBeLessThanOrEqual(width);
   }
+});
+
+test("a guest sees two recipes already made, opens the real one, and changes stay apart", async ({ page }) => {
+  await page.goto(`${live}/examples`); // no account, and nothing is asked of the service
+  await expect(page.getByText("Guest, demo mode")).toBeVisible();
+  await expect(page.locator(".dish:not(.add)")).toHaveCount(2);
+  await expect(page.locator(".dish").first()).toContainText("17 ingredients, 8 steps");
+  await page.getByRole("link", { name: /Gongura pulihora/ }).click();
+  await expect(page.getByText("This is an example, already made from a real video.")).toBeVisible();
+  await expect(page.getByText("Annapurna’s Food Stories")).toBeVisible(); // the licence asks for this credit
+  await page.getByRole("button", { name: "Ask Dadi 7 questions" }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "How it was made" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Gongura pulihora");
+  await page.goto(`${live}/recipes/sample-gongura/cook`);
+  await expect(page.getByText("Step 1 of 8")).toBeVisible();
+  await page.goto(`${live}/recipes/sample`);
+  await page.getByRole("link", { name: "All examples" }).click();
+  await expect(page).toHaveURL(/\/examples$/);
 });

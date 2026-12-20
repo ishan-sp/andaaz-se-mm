@@ -3,17 +3,19 @@
 import { amountOf, matches, readAmount, stepAt } from "./story";
 import type { Addition, Amount, Change, Correction, Reply, Story } from "./story";
 
-const key = "andaaz-sample";
+/** Each example keeps its own changes. */
+const keyOf = (id: string) => `andaaz-${id}`;
 type Edit = Extract<Change, { action: "answer" | "correct" }>;
 interface Saved { edits: { change: Edit; text: string }[]; applied: number }
 
-let memory: Saved = { edits: [], applied: 0 };
-function load(): Saved {
-  try { return JSON.parse(sessionStorage.getItem(key) ?? "null") ?? memory; } catch { return memory; }
+const memory = new Map<string, Saved>();
+function load(id: string): Saved {
+  const kept = memory.get(id) ?? { edits: [], applied: 0 };
+  try { return JSON.parse(sessionStorage.getItem(keyOf(id)) ?? "null") ?? kept; } catch { return kept; }
 }
-function save(next: Saved) {
-  memory = next;
-  try { sessionStorage.setItem(key, JSON.stringify(next)); } catch { /* private mode: kept until reload */ }
+function save(id: string, next: Saved) {
+  memory.set(id, next);
+  try { sessionStorage.setItem(keyOf(id), JSON.stringify(next)); } catch { /* private mode: kept until reload */ }
 }
 
 /** What an answer means, in the same words as a correction. */
@@ -159,20 +161,20 @@ export function replay(base: Story, { edits, applied }: Saved): Story {
   return story;
 }
 
-export const sandboxStory = (base: Story) => replay(base, load());
+export const sandboxStory = (base: Story, id = "sample") => replay(base, load(id));
 
-export function sandboxChange(base: Story, change: Change): Story {
-  const saved = load();
+export function sandboxChange(base: Story, change: Change, id = "sample"): Story {
+  const saved = load(id);
   switch (change.action) {
-    case "undo": save({ ...saved, applied: Math.max(0, saved.applied - 1) }); break;
-    case "redo": save({ ...saved, applied: Math.min(saved.edits.length, saved.applied + 1) }); break;
-    case "restore": save({ ...saved, applied: change.revision }); break;
+    case "undo": save(id, { ...saved, applied: Math.max(0, saved.applied - 1) }); break;
+    case "redo": save(id, { ...saved, applied: Math.min(saved.edits.length, saved.applied + 1) }); break;
+    case "restore": save(id, { ...saved, applied: change.revision }); break;
     default: {
       const text = apply(replay(base, saved), change);
-      save({ edits: [...saved.edits.slice(0, saved.applied), { change, text }], applied: saved.applied + 1 });
+      save(id, { edits: [...saved.edits.slice(0, saved.applied), { change, text }], applied: saved.applied + 1 });
     }
   }
-  return sandboxStory(base);
+  return sandboxStory(base, id);
 }
 
 /** The free half of engine/assistant.py: amounts, missing ingredients and "when". The rest needs a model. */

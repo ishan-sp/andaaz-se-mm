@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { Icon } from "../components/Icon";
 import { Moving } from "../components/Moving";
 import { PanPicture } from "../components/Pan";
-import { getStory, listRecipes } from "../lib/api";
+import { examples, getStory, listRecipes } from "../lib/api";
 import type { RecipeSummary } from "../lib/api";
 import { pictureFor, toneFor } from "../lib/pantry";
 import { timecode } from "../lib/story";
@@ -32,6 +32,27 @@ function Dish({ recipe }: { recipe: RecipeSummary }) {
         {story && <span className="dish-food">{story.ingredients.slice(0, 5).map((l) => <Moving key={l.key} picture={pictureFor(l.name)} size={62} still />)}</span>}
       </Link>
     </li>
+  );
+}
+
+/** The same page a person sees after signing in, for a guest, with recipes that are already made. */
+export function Examples() {
+  return (
+    <section className="screen library">
+      <div className="library-head">
+        <h1>Example recipes</h1>
+        <span className="chip check">Guest, demo mode</span>
+      </div>
+      <p className="notice"><strong>You are looking around as a guest.</strong> These two recipes were made earlier, so you can see what comes out
+        once a video has been processed. Nothing is processed here, and anything you change stays in this tab.</p>
+      <ul className="dishes">
+        {examples.map((recipe) => <Dish key={recipe.recipeId} recipe={recipe} />)}
+        <li className="dish add"><Link viewTransition to="/new">
+          <PanPicture at={0} />
+          <strong>Make your own</strong>
+          <span className="quiet">Upload someone cooking. You’ll need to sign in.</span></Link></li>
+      </ul>
+    </section>
   );
 }
 

@@ -11,7 +11,7 @@ import { Home } from "./routes/Home";
 import { NewRecording } from "./routes/NewRecording";
 import { RecipePage } from "./routes/RecipePage";
 import type { RecipeView } from "./routes/RecipePage";
-import { RecipeLibrary } from "./routes/RecipeLibrary";
+import { Examples, RecipeLibrary } from "./routes/RecipeLibrary";
 import { Measures } from "./routes/Measures";
 import { fixtureEnabled, hasSession, isSample, liveConfigured, localApi, watchSession } from "./lib/api";
 
@@ -84,6 +84,7 @@ function App() {
       <main id="main" className={home ? undefined : "page"} tabIndex={-1} ref={main}>
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/examples" element={<Examples />} />
           <Route path="/new" element={<Private><NewRecording /></Private>} />
           {!fixtureEnabled && liveConfigured && <Route path="/recipes" element={<Private><RecipeLibrary /></Private>} />}
           {!fixtureEnabled && liveConfigured && <Route path="/measures" element={<Private><Measures /></Private>} />}

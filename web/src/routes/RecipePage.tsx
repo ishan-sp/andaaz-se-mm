@@ -12,7 +12,7 @@ import { Player } from "../components/Player";
 import type { PlayerControls } from "../components/Player";
 import { PanPicture } from "../components/Pan";
 import { ViewSwitch } from "../components/ViewSwitch";
-import { deleteRecipe, fixtureEnabled, getRecipe, isSample, sampleRecipeId, startRecipe } from "../lib/api";
+import { deleteRecipe, fixtureEnabled, getRecipe, isSample, gonguraRecipeId, sampleRecipeId, startRecipe } from "../lib/api";
 import type { ProcessingStage, RecipeState } from "../lib/api";
 import { toneFor } from "../lib/pantry";
 import { instruction, shoppingList, showAmount, showTotal, sourceOf, timecode } from "../lib/story";
@@ -135,7 +135,10 @@ function Recipe({ id, story, controls }: { id: string; story: Story; controls: S
             <li>{story.steps.length} steps</li>
           </ul>
           {isSample(id) && <p className="quiet">{state?.fromRecording && "Your video was not uploaded. "}
-            This is an example, made with an illustrated video. Your own recipes look the same.</p>}
+            {id === gonguraRecipeId ? "This is an example, already made from a real video. " : "This is an example, made with an illustrated video. "}
+            Your own recipes look the same. <Link className="text-link" viewTransition to="/examples">All examples</Link></p>}
+          {id === gonguraRecipeId && <p className="quiet">Video: <a className="text-link" href="https://www.youtube.com/watch?v=siIUIM5bpuQ" target="_blank" rel="noreferrer">Gongura Pulihora Recipe in Hindi</a> by
+            Annapurna’s Food Stories, used under <a className="text-link" href="https://www.youtube.com/t/creative_commons" target="_blank" rel="noreferrer">Creative Commons Attribution</a>. Made smaller, and cut into clips.</p>}
           <dl className="found" aria-label="Where the amounts come from">
             {found.map(([kind, label, list]) => list.length > 0 && (
               <div key={kind} className={kind}><dt>{label}</dt><dd>{list.join(", ")}</dd></div>

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import fixture from "./fixture.json";
 import { replay, sandboxAsk, sandboxChange, sandboxStory } from "./sandbox";
 import type { Correction, Story } from "./story";
@@ -58,5 +59,23 @@ describe("the sample, changed in the browser", () => {
     expect(sandboxAsk(story, "when does the doodh go in?", 0).moments).toHaveLength(2);
     expect(sandboxAsk(story, "she also put some badam here", 26)).toMatchObject({ change: { op: "add", name: "badam", start: 26 } });
     expect(sandboxAsk(story, "can I use butter?", 0)).toMatchObject({ kind: "answer", source: "kitchen" });
+  });
+});
+
+describe("the gongura example", () => {
+  const text = readFileSync("public/sample/gongura/story.json", "utf8");
+  const gongura = JSON.parse(text) as Story;
+
+  it("holds no links or account ids from the recording it came from", () => {
+    for (const file of [text, readFileSync("public/sample/gongura/making.json", "utf8")]) expect(file).not.toMatch(/https?:|X-Amz|amazonaws|[0-9a-f]{8}-[0-9a-f]{4}-/);
+  });
+
+  it("takes an answer about the food whose name was lost, without touching the other example", () => {
+    const story = sandboxChange(gongura, { action: "answer", answer: { questionId: gongura.questions[0].id, choice: "sugar" } } as never, "sample-gongura");
+    expect(story.questions).toHaveLength(gongura.questions.length - 1);
+    expect(story.ingredients.some((i) => i.name === "sugar")).toBe(true);
+    expect(story.steps.some((s) => s.text.includes("sugar"))).toBe(true);
+    expect(sandboxStory(base).version).toBe(0);
+    expect(sandboxChange(gongura, { action: "undo" }, "sample-gongura").ingredients).toEqual(gongura.ingredients);
   });
 });

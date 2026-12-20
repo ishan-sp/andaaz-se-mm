@@ -3,7 +3,14 @@ import type { Change, Reply, Story } from "./story";
 
 /** Always the illustrated sample, with or without the service. It opens without signing in. */
 export const sampleRecipeId = "sample";
-export const isSample = (id: string) => id === sampleRecipeId;
+/** A real video the deployed engine read. Its links are left out, and its files are in public/sample/gongura. */
+export const gonguraRecipeId = "sample-gongura";
+/** The recipes anyone can open. */
+export const examples: RecipeSummary[] = [
+  { recipeId: gonguraRecipeId, title: "Gongura pulihora", status: "READY" },
+  { recipeId: sampleRecipeId, title: "Gajar ka halwa", status: "READY" },
+];
+export const isSample = (id: string) => examples.some((e) => e.recipeId === id);
 /** The server started by `python -m andaaz.local`. Never part of a production build. */
 export const localApi: string | undefined = import.meta.env.DEV ? import.meta.env.VITE_LOCAL_API : undefined;
 export const fixtureEnabled = import.meta.env.VITE_USE_FIXTURE !== "false";
@@ -125,7 +132,7 @@ export function compareCookingPhoto(id: string, stepId: string, imageBase64: str
 export async function getRecipe(id: string): Promise<RecipeState | null> {
   if (fixtureEnabled) {
     const states: Record<string, RecipeState["status"]> = {
-      [sampleRecipeId]: "READY", "sample-processing": "PROCESSING", "sample-failed": "FAILED",
+      [sampleRecipeId]: "READY", [gonguraRecipeId]: "READY", "sample-processing": "PROCESSING", "sample-failed": "FAILED",
     };
     return states[id] ? { status: states[id] } : null;
   }
@@ -139,22 +146,28 @@ export async function getRecipe(id: string): Promise<RecipeState | null> {
 }
 
 /** The recipe is the fixture the engine writes. Its video is rendered by web/art/halwa.py. */
-async function sample(): Promise<Story> {
+async function sample(id: string): Promise<Story> {
+  if (id === gonguraRecipeId) {
+    const reply = await fetch("/sample/gongura/story.json");
+    if (!reply.ok) throw new Error("The example couldn’t be opened. Try again.");
+    return { ...await reply.json() as Story, media: { video: "/sample/gongura/gongura.mp4", frames: {}, expires_in: 1e9 } };
+  }
   const story = (await import("./fixture.json")).default as Story;
   return { ...story, media: { video: "/sample/halwa.mp4", frames: { "2": "/sample/counter.webp" }, expires_in: 1e9 } };
 }
 
 export async function getStory(id: string): Promise<Story> {
-  if (fixtureEnabled || isSample(id)) return (await import("./sandbox")).sandboxStory(await sample());
+  if (fixtureEnabled || isSample(id)) return (await import("./sandbox")).sandboxStory(await sample(id), id);
   return request<Story>(`${recipePath(id)}/story`);
 }
 
 /** What the engine did to this video. The sample's is written by `python -m andaaz.sample_making`. */
 export async function getMaking(id: string): Promise<Making> {
   if (!fixtureEnabled && !isSample(id)) return request<Making>(`${recipePath(id)}/making`);
-  const reply = await fetch("/sample/making.json");
+  const folder = id === gonguraRecipeId ? "/sample/gongura" : "/sample";
+  const reply = await fetch(`${folder}/making.json`);
   if (!reply.ok) throw new Error("The example couldn’t be opened. Try again.");
-  return { ...await reply.json() as Making, image: "/sample/making.jpg" };
+  return { ...await reply.json() as Making, image: `${folder}/making.jpg` };
 }
 
 export async function askRecipe(id: string, text: string, at: number, before = ""): Promise<Reply> {
@@ -166,7 +179,7 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Sends one change. The key makes it safe to try again when the reply was lost. */
 export async function changeStory(id: string, version: number, change: Change, key: string): Promise<Story> {
-  if (fixtureEnabled || isSample(id)) return (await import("./sandbox")).sandboxChange(await sample(), change);
+  if (fixtureEnabled || isSample(id)) return (await import("./sandbox")).sandboxChange(await sample(id), change, id);
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await request<Story>(`${recipePath(id)}/edits`, {
