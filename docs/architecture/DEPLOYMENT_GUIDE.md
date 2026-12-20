@@ -13,7 +13,8 @@ python ../evals/bench.py            # with the backend's Python
 cd ../infra && source ../backend/.venv/Scripts/activate
 npx aws-cdk@2 deploy andaaz -c hosting=true --require-approval never
 
-# 3. The website. Keep --demo, or the example video disappears from the front page.
+# 3. The website. Keep --demo, or the demo video disappears.
+# web/public/sample/gongura/gongura.mp4 is not in Git. Without it, that example goes live with no video.
 PYTHONUTF8=1 python publish_web.py --demo path/to/demo.mp4
 ```
 

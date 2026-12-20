@@ -99,6 +99,15 @@ video could not show.
 
 These fixes are general: none names a food, a dish or a language. But after them, this video no longer counts as unseen.
 
+## Gongura pulihora, the public example
+
+One live run on a 4 min 26 s Hindi video, shown as it came out. It is not scored: no truth was written for it. Read against her
+words, it has 17 foods in 8 steps, and these flaws:
+
+- She says 200 grams of gongura. The recipe shows an estimate of 4 to 6 cups instead.
+- It asks about an unnamed food near 24 s, which is probably that same gongura.
+- The short film cuts away before the rice goes in.
+
 ## Languages
 
 | | |
@@ -119,8 +128,8 @@ The models here are stand-ins, so this tests the code's decisions and not what a
 
 ## Automatic tests
 
-- Backend: 358, four of them on random kitchens. Infrastructure: 16. Website: 58 unit tests.
-- Browser: 17, on the final version.
+- Backend: 358, four of them on random kitchens. Infrastructure: 16. Website: 60 unit tests.
+- Browser: 19, on the final version.
 
 ## Known limits
 

@@ -35,6 +35,7 @@ language was spoken. The list and the step now show an amount in the same words.
 - Plurals ("2 spoons"), and preparation in the name ("grated carrot").
 - The upload button lines up with the drop area.
 - "How it was made": Watch, Match and Look again show the new stages.
+- "See an example" opens two ready recipes for guests: gongura pulihora, from a real video, and gajar ka halwa, now with a voice.
 - Gone: notes about the engine's insides, and the line about things on the counter.
 
 ## Not changed

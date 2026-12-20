@@ -14,6 +14,9 @@ Measured on live runs. Model costs come from the token counts of every call. Tra
 | **Total** | **about $0.55** | **about $0.76** |
 | Time to finish | 3 min 13 s | 3 min 28 s |
 
+The gongura pulihora example (4 min 26 s, 17 foods, live) cost more: $0.17 scan, $0.34 reading, $0.32 amounts, $0.06 writing and
+about $0.03 for Transcribe, so **about $0.91** in 5 min 8 s. Many foods with no spoken amount make the amounts stage dearer.
+
 The old engine spent $0.86 on models and 58 calls for the poha. The new one spends about $0.53 and 15 calls.
 
 Lambda, Step Functions, S3, DynamoDB and API Gateway add well under a cent for each video, by estimate.
@@ -53,6 +56,8 @@ Lambda, Step Functions, S3, DynamoDB and API Gateway add well under a cent for e
 | Poha, local, from the saved scan, version 3.2 | $0.39 |
 | Poha, live, version 3.2 | $0.55 |
 | **Total** | **about $5.23** |
+
+Later on 20 December: three more poha runs ($1.48) and the gongura example (about $0.91).
 
 These come from our own counters, not the bill. AWS Billing shows the final figure a day or so later.
 

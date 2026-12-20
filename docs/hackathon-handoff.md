@@ -5,7 +5,8 @@ entry has not been submitted.** The team’s target is **20 December, 18:00 IST*
 the published deadline in the event brief is midnight IST at the end of 20 December.
 
 > Later work is in [ANDAZ_SE_IMPROVEMENTS.md](../ANDAZ_SE_IMPROVEMENTS.md), with current test results and deployment status. The status
-> tables below are from 19 December.
+> tables below are from 19 December. Since then the repository has been made public, the engine was replaced (see
+> [FINAL_ARCHITECTURE.md](architecture/FINAL_ARCHITECTURE.md)), and guests can open two example recipes.
 
 ## Links
 

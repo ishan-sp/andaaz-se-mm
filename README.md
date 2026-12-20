@@ -2,10 +2,11 @@
 
 Film an elder cooking and get a recipe a first-timer can follow, where every line traces back to the moment they said or showed it.
 
-Built for AWS Winter Hacks (17-20 December 2026). **Work in progress.**
+Built for AWS Winter Hacks (17-20 December 2026).
 
-- [Live app](https://main.d3aeha51twbtys.amplifyapp.com)
+- [Live app](https://main.d3aeha51twbtys.amplifyapp.com) and [two example recipes](https://main.d3aeha51twbtys.amplifyapp.com/examples), no sign-in needed
 - [Demo video (1:58)](https://main.d3aeha51twbtys.amplifyapp.com/demo/andaaz-se.mp4)
+- [How the engine works](docs/architecture/FINAL_ARCHITECTURE.md), [how well](docs/architecture/EVALUATION_REPORT.md) and [what it costs](docs/architecture/COST_ANALYSIS.md)
 - [Design](docs/superpowers/specs/2026-12-17-andaaz-se-design.md) and [interface](docs/superpowers/specs/2026-12-19-interface-design.md)
 - [Implementation plan](docs/superpowers/plans/2026-12-17-andaaz-se.md)
 - [Audit](ANDaz_SE_AUDIT.md) and [improvements, with before and after](ANDAZ_SE_IMPROVEMENTS.md)
@@ -32,13 +33,13 @@ flowchart LR
 
 **The video says what happened. Speech explains it. Models propose, and code decides.**
 
-- The whole video is watched without the words, and the speech is read without the video. Code then matches what
-  she said to what went in.
-- An agent looks again at anything unclear: said but not seen, seen but not said, or two possible moments.
+- One model watches the whole video without her words or the dish's name, so it can't see what it expects. Another reads
+  her words, the pictures and those moments together. Code then checks that they agree.
+- A food with no moment of its own, or two foods on one moment, gets a closer look at that stretch, up to three times.
 - Vague amounts are estimated as a range against something visible, such as a spoon or the pan. Otherwise they stay
   Unknown and become an Ask Dadi question. So does a number the recording garbles, or one that can't be right, such as a cup of salt.
 - The writer model places slots, and code fills in amounts and times. A step with a number of its own is refused.
-- Every stage has a cost cap (together $2.50 per video) and saves its result, so a retry does not pay twice. If the
+- Every stage has a cost cap (together $3.16 of model calls per video, and $3.28 with Transcribe at the 20-minute limit) and saves its result, so a retry does not pay twice. If the
   speech or the video cannot be read, the other half still gives a recipe.
 
 `engine/story.py` turns the result into one document for every screen: ingredients with totals, steps, the moments each
@@ -61,13 +62,15 @@ until a person accepts it.
 her words and what each was read as, the contact sheets the model saw, the frames placed by their Titan embeddings, the
 score of every pairing of words and moments, the tools the agent chose and what they returned, each refused estimate and
 why, the drafts the checker sent back, the cuts, and every call with its time and cost. The engine records this as it
-works (`engine/making.py`). In the public sample the video is an illustration, so its model answers are written by hand,
-and the page says so.
+works (`engine/making.py`). The gongura pulihora example shows a real run. The
+gajar ka halwa video is an illustration, so its model answers are written by hand, and the page says so.
 
 She also puts herself right: "milk... no, I added curd" becomes one ingredient, at the moment it went in, with a note.
 
-The start page and a sample recipe are open to everyone. The sample can be changed freely, and changes stay in the browser
-tab. Its video is an illustration [rendered in Blender](web/art/README.md), not footage. On the recipe page the text follows
+The start page and two example recipes are open to everyone. They can be changed freely, and changes stay in the browser
+tab. Gongura pulihora was made by the deployed workflow from a [real video by Annapurna's Food Stories][gongura-video]
+(YouTube Creative Commons Attribution). Gajar ka halwa is an illustration [rendered in Blender](web/art/README.md), with a
+computer-made voice. On the recipe page the text follows
 the video, pointing at an ingredient shows its moments on the timeline, and dragging corrects them.
 
 The browser shows where each amount comes from: From her, From the video, Confirmed, or Ask her. Cook mode includes a timer and a photo
@@ -75,16 +78,31 @@ comparison. It places your pan along hers, says how it differs and shows the mom
 
 ## Measured offline
 
-`python evals/bench.py` is free and runs in seconds. It reads spoken amounts in ten languages and plays 14 scripted kitchens
+`python evals/bench.py` is free and runs in seconds. It reads spoken amounts in ten languages and plays 15 scripted kitchens
 through the real code, with scripted model answers. So it measures our code, not the models.
 
 | | Before 20 December | Now |
 |---|---|---|
 | 72 phrases written by a model that never saw our word lists | 8 right, 4 misread | 72 right (67 at first sight) |
-| Amounts right in the kitchens | 8 of 17 | 15 of 17 |
+| Amounts right in the kitchens | 8 of 17 (14 kitchens) | 17 of 19 (15 kitchens) |
 | Wrong amounts shown as certain | 4 | 0 (the other 2 become questions) |
 
-## Measured smoke run
+## Measured on a full video
+
+Three full runs on Bedrock of a 3 min 48 s Cucumber poha video in Hindi, against notes written by hand:
+
+| | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|
+| Foods found, with none invented | 100% | 100% | 100% |
+| Amounts she said, right | 100% | 100% | 100% |
+| Foods placed at a real pour | 77.8% | 75% | 100% |
+| Checks passed, of 18 | 12 | 14 | 17 |
+| Cost | $0.52 | $0.51 | $0.45 |
+
+What she makes and how much is steady. The exact second of a pour is not. The engine was built while looking at this video, so it
+is not a blind test. Failures and a Kannada video are in the [evaluation report](docs/architecture/EVALUATION_REPORT.md).
+
+## First smoke run, on an earlier engine
 
 One run of the deployed workflow on a 28-second [gajar ka halwa excerpt by Farheen cooking 4u][smoke-video]
 (YouTube Creative Commons Attribution; trimmed from 0:58–1:26), against labels made by hand before the engine ran:
@@ -108,14 +126,16 @@ have not been checked against weighed ingredients. This is one excerpt, not an a
 `python evals/run.py` to reproduce the score from the saved timeline.
 
 [smoke-video]: https://www.youtube.com/watch?v=_HfYwMJ8RAw
+[gongura-video]: https://www.youtube.com/watch?v=siIUIM5bpuQ
 
 ## Privacy and limits
 
-Recipe routes require a Cognito token. The public sample never reaches the API. DynamoDB keys are scoped to the signed-in
+Recipe routes require a Cognito token. The public examples never reach the API. DynamoDB keys are scoped to the signed-in
 user and media is private, with short-lived signed links and 30-day object
 expiration. The upload form asks for consent; the configured Bedrock inference
 profile may process frames outside India. Deleting a recipe also removes its
-stored video and derived files. The project does not bundle cooking footage.
+stored video and derived files. The repository holds no cooking video, only
+small frames and the transcript from the openly licensed gongura example.
 
 Off-camera gestures and ambiguous narration can leave quantities Unknown.
 The From her label means code read the number from her words. It understands digits and
@@ -156,7 +176,8 @@ npm ci
 npm run dev
 ```
 
-This opens a preview with one example recipe. **It cannot sign in or upload.** To use your
+This opens a preview with the two example recipes. The gongura video file is not in Git, so that one plays only on the
+live app. **It cannot sign in or upload.** To use your
 own video, open the [live app](https://main.d3aeha51twbtys.amplifyapp.com). For the live
 stack, use the `ApiUrl`, `UserPoolId`, and `UserPoolClientId` CDK outputs:
 
@@ -190,10 +211,11 @@ cd infra && pytest && npx aws-cdk@2 deploy andaaz -c hosting=true
 For hosting, keep the CDK context flag `-c hosting=true` on updates. It makes
 the Amplify origin the browser origin allowed by S3 and API Gateway. After
 the stack update and `npm ci` in `web`, run `python publish_web.py` from `infra`
-to build and publish the static site. Pass `--demo /path/to/demo.mp4` to include
+to build and publish the static site. Put the gongura video at `web/public/sample/gongura/gongura.mp4` first, or that
+example goes live without its video. Pass `--demo /path/to/demo.mp4` to include
 the submission video in a new static deployment.
 
 ## AI tools used
 
 Claude Code and OpenCode, with third-party agent skills, and AWS MCP for AWS
-inspection. See [web credits](web/CREDITS.md) for the font and 3D scene.
+inspection. See [web credits](web/CREDITS.md) for the font, 3D scene, example video and voice.
