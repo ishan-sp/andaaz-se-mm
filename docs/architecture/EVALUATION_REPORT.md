@@ -48,6 +48,30 @@ is the pour that did not happen.
 
 **Still asked, rightly.** At 178 s she adds a quarter spoon of something whose name the recording lost. That is the only question.
 
+## The suite: 20 December 2026
+
+`cd backend && .venv/Scripts/python ../evals/suite.py` lists 24 failure cases with a tick or a cross: she forgets a food, says it early, corrects
+herself, gives two amounts, the number is garbled, two foods claim one pour, a model makes up an amount, a stage fails, and so on.
+**24 of 24 pass** (51 checks, scripted models, free).
+
+Cucumber poha, three more full runs on Bedrock (`evals/runs/poha.json`, scored by `evals/score.py` against `evals/truth-poha.json`):
+
+| | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|
+| Foods found, foods really in it, forgotten foods kept | 100% | 100% | 100% |
+| Amounts she said, right | 100% | 100% | 100% |
+| Food in the right step | 100% | 100% | 100% |
+| Foods placed at a real pour | 77.8% | 75% | 100% |
+| Cuts inside a sentence | 8 | 4 | 4 |
+| **Checks passed, of 18** | **12** | **14** | **17** |
+| Cost | $0.52 | $0.51 | $0.45 |
+
+What she makes and how much is steady. The exact second of a pour is not, and sentence cuts never pass.
+
+**Does watching blind matter?** The same scan was run three times blind and three times with the recipe and her words added to the prompt. Told the
+recipe, it missed the poha going into the bowl in all 3 runs (blind: found in all 3), and called an empty glass bowl "grated raw coconut" in 2 of 3
+(blind: named no food). One video, so a sign and not a proof.
+
 ## Gajar ka halwa
 
 Two steps, two foods (ghee, carrot), both at the right moment, both amounts given as ranges read from the pictures. No questions, no

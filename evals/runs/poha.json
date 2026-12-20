@@ -1,0 +1,167 @@
+{
+ "video": "Cucumber poha, 3 min 48 s",
+ "date": "2026-12-20",
+ "engine": "3.2",
+ "runs": [
+  {
+   "cost_usd": 0.524,
+   "scores": {
+    "ingredient recall %": 100.0,
+    "ingredient precision %": 100.0,
+    "advised foods kept %": 100.0,
+    "additions at a real pour %": 77.8,
+    "phantom additions": 2,
+    "foods with a right pour %": 70.0,
+    "pour error mean s": 1.06,
+    "pour error worst s": 6.0,
+    "said amounts right %": 100.0,
+    "said amounts close %": 0.0,
+    "food in right step %": 100.0,
+    "clip shows its pours %": 88.9,
+    "order mistakes": 0,
+    "actions told %": 100.0,
+    "actions told and shown %": 89.5,
+    "clip overlap s": 0,
+    "words heard in 2 clips": 0,
+    "cuts inside a word": 0,
+    "cuts inside a sentence": 8,
+    "  of them at a breath": 2,
+    "clip length longest s": 31.7,
+    "film length s": 117.6,
+    "film shows pours %": 80.0,
+    "film shows actions %": 68.4,
+    "film cuts in word/sentence": "0/10",
+    "questions": 2,
+    "questions on foods that went in": 0,
+    "questions on foods not in dish": 1,
+    "needless amount questions": 0,
+    "steps": 8,
+    "steps that need the video": 0,
+    "steps not in English": 0,
+    "wrong pours marked sure": 2,
+    "gates passed": "12/18"
+   },
+   "notes": [
+    "pours at the wrong time: thick poha 13-14s, really 20-21s; coconut 67-68.5s, really 72-74s (that moment is poha)",
+    "food and step: coconut (s3: right step, clip misses the pour)",
+    "actions: coconut in (told, other clip); gas off (told, other clip)",
+    "cuts inside a sentence: 12.4s after 'जिसको'; 15.0s after 'नहीं'; 72.0s (breath) after 'जाएगा'; 73.3s (breath) after 'नारियल,'; 88.7s after 'कर्नाटक'; 124.7s after 'दाल'; 160.1s after 'जो'; 207.0s after 'क्योंकि'"
+   ],
+   "failed": [
+    "additions at a real pour %",
+    "phantom additions",
+    "pour error mean s",
+    "clip shows its pours %",
+    "actions told and shown %",
+    "cuts inside a sentence"
+   ]
+  },
+  {
+   "cost_usd": 0.509,
+   "scores": {
+    "ingredient recall %": 100.0,
+    "ingredient precision %": 100.0,
+    "advised foods kept %": 100.0,
+    "additions at a real pour %": 75.0,
+    "phantom additions": 2,
+    "foods with a right pour %": 60.0,
+    "pour error mean s": 2.94,
+    "pour error worst s": 23.5,
+    "said amounts right %": 100.0,
+    "said amounts close %": 0.0,
+    "food in right step %": 100.0,
+    "clip shows its pours %": 100.0,
+    "order mistakes": 0,
+    "actions told %": 100.0,
+    "actions told and shown %": 94.7,
+    "clip overlap s": 0,
+    "words heard in 2 clips": 0,
+    "cuts inside a word": 0,
+    "cuts inside a sentence": 4,
+    "  of them at a breath": 0,
+    "clip length longest s": 28.0,
+    "film length s": 114.7,
+    "film shows pours %": 90.0,
+    "film shows actions %": 68.4,
+    "film cuts in word/sentence": "0/5",
+    "questions": 3,
+    "questions on foods that went in": 0,
+    "questions on foods not in dish": 1,
+    "needless amount questions": 0,
+    "steps": 9,
+    "steps that need the video": 0,
+    "steps not in English": 0,
+    "wrong pours marked sure": 1,
+    "gates passed": "14/18"
+   },
+   "notes": [
+    "pours at the wrong time: cucumber 25-26.5s, really 50-57s; curry leaf 143-160s, really 144.5-147s",
+    "actions: gas off (told, other clip)",
+    "cuts inside a sentence: 15.5s after 'करेंगे'; 88.7s after 'कर्नाटक'; 142.7s after 'आप'; 207.0s after 'क्योंकि'"
+   ],
+   "failed": [
+    "additions at a real pour %",
+    "phantom additions",
+    "pour error mean s",
+    "cuts inside a sentence"
+   ]
+  },
+  {
+   "cost_usd": 0.451,
+   "scores": {
+    "ingredient recall %": 100.0,
+    "ingredient precision %": 100.0,
+    "advised foods kept %": 100.0,
+    "additions at a real pour %": 100.0,
+    "phantom additions": 0,
+    "foods with a right pour %": 90.0,
+    "pour error mean s": 0.0,
+    "pour error worst s": 0.0,
+    "said amounts right %": 100.0,
+    "said amounts close %": 0.0,
+    "food in right step %": 100.0,
+    "clip shows its pours %": 100.0,
+    "order mistakes": 0,
+    "actions told %": 100.0,
+    "actions told and shown %": 94.7,
+    "clip overlap s": 0,
+    "words heard in 2 clips": 0,
+    "cuts inside a word": 0,
+    "cuts inside a sentence": 4,
+    "  of them at a breath": 0,
+    "clip length longest s": 29.1,
+    "film length s": 115.2,
+    "film shows pours %": 90.0,
+    "film shows actions %": 73.7,
+    "film cuts in word/sentence": "0/4",
+    "questions": 2,
+    "questions on foods that went in": 0,
+    "questions on foods not in dish": 1,
+    "needless amount questions": 0,
+    "steps": 10,
+    "steps that need the video": 0,
+    "steps not in English": 0,
+    "wrong pours marked sure": 0,
+    "gates passed": "17/18"
+   },
+   "notes": [
+    "actions: gas off (told, other clip)",
+    "cuts inside a sentence: 15.5s after 'करेंगे'; 142.7s after 'आप'; 177.9s after 'ही'; 207.0s after 'क्योंकि'"
+   ],
+   "failed": [
+    "cuts inside a sentence"
+   ]
+  }
+ ],
+ "blind_or_told": {
+  "about": "Same frames, model and prompt. 'told' was also given the dish, the ingredients and her words. Judged against the frames by eye.",
+  "poha tipped into the bowl, 20 to 21 s": {
+   "blind found it": "3 of 3",
+   "told found it": "0 of 3"
+  },
+  "empty glass bowl passes the camera, 131.5 s": {
+   "blind said": "something white or clear, no food named",
+   "told said": "grated raw coconut, in 2 of 3"
+  }
+ }
+}

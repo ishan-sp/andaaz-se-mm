@@ -136,14 +136,37 @@ function Shelf() {
   );
 }
 
-/** One run of engine 2.1 on a 28-second excerpt, 19 December 2026. See the README. */
-const run: [string, string, string, number, number][] = [
-  ["Listen", "Amazon Transcribe, then Claude Haiku", "Her words with their times: what, how much, how strong the flame is", 3.4, 0.6],
-  ["Watch", "Claude Haiku and Titan embeddings", "Every moment something goes into the pan, without hearing a word", 10.1, 4.1],
-  ["Match", "Our own code, Claude Sonnet for doubts", "The two accounts side by side. Where they disagree, it becomes a question", 11.9, 3.3],
-  ["Measure", "Claude Sonnet, which can ask for a closer look", "Each amount against something of known size in the picture. If it can’t tell, it says so", 8.6, 5.8],
-  ["Write", "Claude Sonnet", "Steps in plain words. Numbers are filled in by code, never by the model", 8.7, 2.1],
+/** The average of three full runs on Cucumber poha, 20 December 2026. See evals/runs/poha.json. */
+const run: [string, string, string, string, string][] = [
+  ["Listen", "Amazon Transcribe", "Every word she says, with the time she says it", "3:48", "of sound"],
+  ["Watch", "Claude Haiku and Titan on Amazon Bedrock", "Two frames a second, without being told the dish or her words", "20.4 s", "13.4 ¢"],
+  ["Match", "Claude Sonnet on Amazon Bedrock, checked by code", "Her words and the pictures together. Where they disagree, it looks again at just that moment", "58.9 s", "25.6 ¢"],
+  ["Measure", "A Strands agent on Amazon Bedrock, which can ask for more frames", "Each amount against something of known size in the picture. If it can’t tell, it says so", "8.1 s", "5.6 ¢"],
+  ["Write", "Claude Sonnet on Amazon Bedrock", "Steps in plain words. Numbers are filled in by code, never by the model", "15.8 s", "4.9 ¢"],
 ];
+
+/** The same three runs, scored against notes made by hand, and the free suite in evals/suite.py. */
+const tested: [string, string, string, string, string][] = [
+  ["Hard cases", "51 automatic checks, with scripted models", "She forgets a food, says it early, gives two amounts, or a model makes one up", "24 of 24", "handled"],
+  ["Ingredients", "Three full runs on one video", "Every food that went in was found, and none was made up", "100%", "in all 3 runs"],
+  ["Amounts", "Only the amounts she said out loud", "What she said is what the recipe says", "100%", "in all 3 runs"],
+  ["Steps", "Even when she names it long before", "Each food is in the step where it really went in", "100%", "in all 3 runs"],
+  ["Still to fix", "The exact second of some pours, and cuts inside long sentences", "Not every check passes yet", "12, 14, 17", "of 18 checks"],
+];
+
+function Rows({ rows }: { rows: typeof run }) {
+  return (
+    <ol>
+      {rows.map(([name, by, what, figure, note]) => (
+        <li key={name}>
+          <h3>{name}</h3>
+          <div><p>{what}</p><p className="quiet">{by}</p></div>
+          <p className="tabular-nums numbers"><strong>{figure}</strong><span className="quiet">{note}</span></p>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 export function Home() {
   return (
@@ -153,19 +176,18 @@ export function Home() {
       <Shelf />
       <section className="page made" aria-labelledby="made-title">
         <div>
-          <h2 id="made-title">From video to recipe in 43 seconds</h2>
-          <p className="lede">One measured run: a 28-second clip, for 16 cents. We started it from our own computer, with the models on AWS.</p>
+          <h2 id="made-title">How a video becomes a recipe</h2>
+          <p className="lede">A video of 3 minutes 48 seconds, for 50 cents. This is the average of three full runs, started from our own computer with the models on AWS. The transcript was made once and reused, so it isn’t counted.</p>
         </div>
-        <ol>
-          {run.map(([name, by, what, time, cents]) => (
-            <li key={name}>
-              <h3>{name}</h3>
-              <div><p>{what}</p><p className="quiet">{by}</p></div>
-              <p className="tabular-nums numbers"><strong>{time.toFixed(1)} s</strong><span className="quiet">{cents.toFixed(1)} ¢</span></p>
-            </li>
-          ))}
-        </ol>
+        <Rows rows={run} />
         <p className="quiet">In the cloud, Step Functions and Lambda run these steps, Bedrock and Transcribe do the reading, S3 and DynamoDB store the result, and Cognito keeps it private.</p>
+      </section>
+      <section className="page made tested" aria-labelledby="tested-title">
+        <div>
+          <h2 id="tested-title">How well it works</h2>
+          <p className="lede">We ran the same Cucumber poha video three times, and checked each recipe against notes we made by hand.</p>
+        </div>
+        <Rows rows={tested} />
       </section>
     </>
   );

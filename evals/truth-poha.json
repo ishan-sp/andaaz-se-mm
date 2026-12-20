@@ -1,0 +1,39 @@
+{
+ "title": "Cucumber poha", "duration": 228.16, "tolerance_s": 2.0, "preview": [0, 15],
+ "about": "Made by eye from frames and words, not from any engine output. names: any accepted English name. landings: every time the food drops into a vessel; the first is the main one.",
+ "foods": [
+  {"id": "poha", "names": ["poha", "flattened rice", "beaten rice", "rice flakes", "aval", "avalakki"], "landings": [[20, 21], [67, 69], [163, 166]], "amounts": [[1, 1, "katori"], [1, 1, "cup"], [1, 1, "bowl"]]},
+  {"id": "cucumber", "names": ["cucumber", "kakdi"], "landings": [[50, 57], [163, 166]], "amounts": [[1, 1, "pieces"]]},
+  {"id": "coconut", "names": ["coconut"], "landings": [[72, 74], [163, 166]], "amounts": null},
+  {"id": "oil", "names": ["oil"], "landings": [[97.5, 100]], "amounts": [[1, 1, "spoon"]]},
+  {"id": "chana dal", "names": ["chana dal", "split chickpea", "split bengal gram", "bengal gram", "split chickpea lentil", "gram dal"], "landings": [[105, 106.5]], "amounts": [[1, 1, "spoon"]]},
+  {"id": "peanut", "names": ["peanut", "groundnut"], "landings": [[108, 111]], "amounts": [[2, 2, "spoon"]]},
+  {"id": "green chilli", "names": ["green chilli", "green chili", "chilli", "chili", "green chile", "green chilly"], "landings": [[129, 131]], "amounts": [[4, 4, "pieces"]]},
+  {"id": "curry leaf", "names": ["curry leaf"], "landings": [[144.5, 147]], "amounts": [[10, 15, "pieces"]]},
+  {"id": "lemon juice", "names": ["lemon juice", "lemon", "lime juice", "lime"], "landings": [[180.5, 183.5]], "amounts": null},
+  {"id": "salt", "names": ["salt"], "landings": [[184.5, 186.5]], "amounts": [[1, 1, "spoon"]]},
+  {"id": "mustard", "names": ["mustard seed", "mustard", "rai"], "advised": true, "landings": [], "amounts": null},
+  {"id": "cumin", "names": ["cumin seed", "cumin", "jeera"], "advised": true, "landings": [], "amounts": null}
+ ],
+ "moments": [
+  {"id": "poha into bowl", "at": [20, 21], "say": ["poha|flattened rice|rice flakes"]},
+  {"id": "washed, drained", "at": [24, 32], "say": ["wash|rins", "water|drain"]},
+  {"id": "cucumber tips cut", "at": [39, 45], "say": ["cucumber", "tip|end", "cut|trim|remov|slice"]},
+  {"id": "cucumber grated", "at": [50, 57], "say": ["cucumber", "grat"]},
+  {"id": "poha onto cucumber", "at": [67, 69], "say": ["poha|flattened rice", "cucumber", "add|tip|pour|put|combin|mix"]},
+  {"id": "coconut in", "at": [72, 74], "say": ["coconut"]},
+  {"id": "mixed by hand", "at": [75, 82], "say": ["mix|toss|combin", "hand"]},
+  {"id": "kadhai heated", "at": [91, 96], "say": ["kadhai|wok|pan", "heat|gas|flame|stove"]},
+  {"id": "oil in", "at": [97.5, 100], "say": ["\\boil\\b"]},
+  {"id": "chana dal in", "at": [105, 106.5], "say": ["chana dal|chickpea|bengal gram"]},
+  {"id": "peanuts in", "at": [108, 111], "say": ["peanut"]},
+  {"id": "both fried", "at": [112, 121], "say": ["fry|roast|cook|saut", "raw|golden|crisp|done|well"]},
+  {"id": "green chilli in", "at": [129, 131], "say": ["chill?i"]},
+  {"id": "curry leaves in", "at": [144.5, 147], "say": ["curry lea"]},
+  {"id": "poha mix into kadhai", "at": [163, 166], "say": ["poha|mixture", "kadhai|wok|pan|temper|tadka", "add|tip|pour|put|transfer"]},
+  {"id": "lemon in", "at": [180.5, 183.5], "say": ["lemon|lime"]},
+  {"id": "salt in", "at": [184.5, 186.5], "say": ["\\bsalt\\b"]},
+  {"id": "gas off", "at": [190.9, 192.2], "say": ["off|stop", "gas|heat|flame|stove"]},
+  {"id": "served", "at": [199, 206], "say": ["serve|eat"]}
+ ]
+}
