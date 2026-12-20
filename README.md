@@ -14,22 +14,12 @@ Built for AWS Winter Hacks (17-20 December 2026).
 
 ## How it works
 
-```mermaid
-flowchart LR
-    Browser -->|Cognito JWT| API[API Gateway + Lambda]
-    Browser -->|Presigned upload| S3[(Private S3)]
-    API --> DynamoDB[(DynamoDB)]
-    API --> Workflow[Step Functions]
-    Workflow --> Prepare[Prepare: ffmpeg on Lambda]
-    Prepare --> Listen[Listen: Transcribe + Claude Haiku]
-    Prepare --> Watch[Watch: Claude Haiku + Titan embeddings]
-    Listen --> Resolve[Resolve: Strands agent on Claude Sonnet]
-    Watch --> Resolve
-    Resolve --> Measure[Measure: Strands agent]
-    Measure --> Compose[Compose, then audit in code]
-    Compose --> Publish[Publish]
-    Publish --> DynamoDB
-```
+![Serverless architecture on AWS: Amplify, API Gateway, Lambda, Step Functions, S3 and DynamoDB](docs/architecture/winter-hacks/01-system.png)
+
+![How a video becomes a recipe: prepare, listen, watch, resolve, measure, compose, publish](docs/architecture/winter-hacks/02-workflow.png)
+
+AWS Step Functions coordinates the stages. Strands Agents runs structured Claude calls on Amazon Bedrock.
+For each estimate, Measure can call `look_at_frames` once to inspect up to four additional frames.
 
 **The video says what happened. Speech explains it. Models propose, and code decides.**
 
