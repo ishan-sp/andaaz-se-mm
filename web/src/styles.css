@@ -168,7 +168,7 @@ blockquote { color: var(--brass); font-size: 1.1rem; font-weight: 540; }
 .panel-dots .full { background: var(--ink); }
 .panel-dots .filling { background: var(--ink); animation: fill linear both; }
 @keyframes fill { from { transform: scaleX(0); } }
-.pan-canvas { position: absolute; top: 52%; right: max(-3vw, calc(50vw - 47rem)); translate: 0 -50%; width: min(92svh, 60vw, 50rem); aspect-ratio: 1; mask: linear-gradient(transparent 4%, #000 24%); opacity: 0; transition: opacity 500ms; }
+.pan-canvas { position: absolute; top: 52%; right: max(-5rem, calc(50% - 50vw)); translate: 0 -50%; width: min(92svh, 56vw, 50rem); aspect-ratio: 1; mask: linear-gradient(transparent 4%, #000 24%); opacity: 0; transition: opacity 500ms; }
 .pan-canvas.ready { opacity: 1; }
 .made { display: grid; gap: 2.2rem; padding-block: 5rem; }
 .made h2 { font-size: clamp(2rem, 4vw, 3.1rem); }

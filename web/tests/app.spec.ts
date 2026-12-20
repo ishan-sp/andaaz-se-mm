@@ -324,3 +324,14 @@ test("a photo of my pan is set beside hers and shows where I am", async ({ page 
   await expect(page.getByText("Yours is paler than hers")).toBeVisible();
   await expect(page.getByRole("button", { name: /You’re here · 0:0[34]/ })).toBeVisible();
 });
+
+test("the kadhai stays to the right of the words, from a tablet to the widest screen", async ({ page }) => {
+  await page.goto("/");
+  for (const [width, height] of [[768, 1024], [912, 1368], [1024, 768], [1180, 820], [1280, 900], [1366, 768], [1536, 730], [1920, 950], [2560, 1300], [3440, 1440]]) {
+    await page.setViewportSize({ width, height });
+    const [words, pan] = [await page.locator(".hero-text").boundingBox(), await page.locator(".pan-canvas").boundingBox()];
+    // the picture has an empty edge, so its handle starts a little inside the box
+    expect(pan!.x + pan!.width * 0.05, `${width} wide`).toBeGreaterThanOrEqual(words!.x + words!.width);
+    expect(pan!.x + pan!.width * 0.98, `${width} wide`).toBeLessThanOrEqual(width);
+  }
+});
