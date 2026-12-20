@@ -27,7 +27,7 @@ from .settle import settle
 from .view import TimelineView
 
 log = logging.getLogger(__name__)
-ENGINE = "3.1"  # change this when a stage would answer differently, so old results are not reused
+ENGINE = "3.2"  # change this when a stage would answer differently, so old results are not reused
 # A changed prompt is a different engine too, and nobody has to remember to say so.
 PROMPTS = hashlib.sha256("".join((reading.PROMPT, watching.PROMPT, watching.CLOSE, judging.PROMPT, writing.PROMPT)).encode()).hexdigest()[:8]
 # Dollars per stage, kept across retries. Together with Transcribe they keep the longest video under four dollars.

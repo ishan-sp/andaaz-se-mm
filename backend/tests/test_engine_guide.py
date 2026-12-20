@@ -10,7 +10,7 @@ from andaaz.engine.story import build
 from andaaz.engine.align import align
 from andaaz.engine.contracts import Event, Item, Laid, RawAmount, RawHelp, RawLines, RawReading
 from andaaz.engine.index import FrameIndex
-from andaaz.engine.numbers import count, kitchen, show
+from andaaz.engine.numbers import count, kitchen, parse_amount, show
 from andaaz.engine.reconcile import reconcile
 from tests.kitchen import jpeg
 
@@ -69,6 +69,24 @@ def test_estimates_are_said_the_way_a_cook_would(low, high, unit, text):
 def test_what_she_said_is_never_rounded():
     q = Quantity(source="heard", low=6.5, high=6.5, unit="ml")
     assert kitchen(q) == q
+
+
+def test_a_quarter_of_an_hour_is_said_in_minutes():
+    assert show(Quantity(source="heard", low=0.25, high=0.25, unit="hr")) == "15 min"
+    assert show(Quantity(source="heard", low=1, high=1, unit="hr")) == "1 hr"
+
+
+@pytest.mark.parametrize("text, low, high, unit", [
+    ("ಒಂದು ಐದು ಕೆಜಿ", 5, 5, "kg"), ("ek paanch minute", 5, 5, "min"), ("ek do chammach", 1, 2, "spoon"), ("1-5 kg", 1, 5, "kg")])
+def test_one_before_a_number_means_about(text, low, high, unit):
+    """From a real recording in Kannada: "ondu aidu kg" became one to five kilos of sugar."""
+    q = parse_amount(text)
+    assert (q.low, q.high, q.unit) == (low, high, unit)
+
+
+def test_her_language_is_known_even_when_transcribe_does_not_say():
+    words = [Word(i=0, text="ಸಕ್ಕರೆ", start=0, end=1, confidence=1), Word(i=1, text="ok", start=1, end=2, confidence=1)]
+    assert guide.language_of(words, ["kn-IN", "en-IN"]) == "kn-IN" and guide.language_of(words[1:], ["kn-IN", "en-IN"]) is None
 
 
 # --- her way -----------------------------------------------------------------------

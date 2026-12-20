@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from ..contracts import Quantity, Word
 
-SCHEMA_VERSION = 3  # 3: words and pictures are read together. Older recipes can be read again.
+SCHEMA_VERSION = 4  # 3: words and pictures are read together. 4: each step is shown by the work itself. Older recipes can be read again.
 
 Tense = Literal["upcoming", "now", "earlier", "afterthought"]
 Polarity = Literal["added", "not_added", "optional"]
@@ -64,6 +64,8 @@ class RawDoing(BaseModel):
     foods: list[RawFood] = []
     moves: list[int] = []
     times: list[RawSpan] = []
+    show_from: float | None = None
+    show_to: float | None = None
     film_first: int | None = None
     film_last: int | None = None
 
@@ -272,6 +274,7 @@ class Doing(BaseModel):
     end: float
     words: tuple[int, int] | None = None
     film: tuple[int, int] | None = None
+    show: tuple[float, float] | None = None  # the seconds where the work itself is seen best
     foods: list[tuple[str | None, str | None]] = []  # (mention, event) of each
     moves: list[str] = []  # events where nothing new goes in: tipped into another vessel, washed, served
     prepared: list[tuple[str | None, str | None]] = []  # (food, how it is prepared)

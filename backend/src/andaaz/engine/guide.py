@@ -46,6 +46,10 @@ def language_of(words: list[Word], chosen: list[str]) -> str | None:
     if len(chosen) == 1:
         return chosen[0] if chosen[0] in LANGUAGES else None
     spoken = Counter(w.language for w in words if w.language)
+    if not spoken:  # sent as one language, so no word says which: her script does
+        text = "".join(w.text for w in words)
+        spoken = Counter({c: sum(LANGUAGES[c][1] <= ord(x) < LANGUAGES[c][1] + 128 for x in text) for c in chosen if c in LANGUAGES})
+        return max(spoken, key=spoken.get) if spoken and max(spoken.values()) else None
     best = max((c for c in spoken if c in LANGUAGES), key=spoken.get, default=None)
     return best if best and spoken[best] * 5 >= sum(spoken.values()) else None
 

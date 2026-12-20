@@ -161,7 +161,9 @@ def parse_amount(text: str, *, before: str = "") -> Quantity | None:
         while k < len(toks) and (toks[k] in JOINERS or toks[k] == "-"):
             k += 1
         again = _number(toks, k) if k < len(toks) else None
-        if again and again[0] > low:  # "do teen chammach", "2-3 cups", "5 se 7 minute"
+        if again and k == j and low == 1 and again[0] >= 3:  # "ek paanch kilo", "ondu aidu kg": about five, not one to five
+            (low, j), high = again, again[0]
+        elif again and again[0] > low:  # "do teen chammach", "2-3 cups", "5 se 7 minute"
             high, j = again
             scale = SCALES.get(toks[j - 1])
             if scale and low < 10 and not set(toks[i:k]) & set(SCALES):  # "do teen sau" is 200 to 300
@@ -304,6 +306,8 @@ PLURALS = {"cup": "cups", "pinch": "pinches", "packet": "packets", "spoon": "spo
 
 
 def show(q: Quantity) -> str:
+    if q.unit == "hr" and q.high < 1:  # a quarter of an hour is 15 min
+        q = q.model_copy(update={"low": round(q.low * 60), "high": round(q.high * 60), "unit": "min"})
     low, high = _plain(q.low, q.unit), _plain(q.high, q.unit)
     unit = PLURALS.get(q.unit, q.unit) if q.high > 1 else q.unit  # the same words as web/src/lib/story.ts
     return f"{low if low == high else f'{low}–{high}'} {unit}"

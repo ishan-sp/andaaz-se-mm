@@ -78,6 +78,8 @@ def typical(raw: RawRecipe, items: list[Item]) -> None:
             continue
         times = times_usual(item.quantity, t.high, unit)
         compared += times is not None
+        if item.doubt == "unclear" and times and 0.3 <= times <= 2:  # hard to hear, but just what one would expect
+            item.doubt = None
         if times and times > TOO_MUCH:
             far.append((item, t))
     if len(far) * 2 > compared > 1:  # when most of it is far above, she is cooking for a crowd

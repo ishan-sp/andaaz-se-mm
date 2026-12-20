@@ -3,7 +3,7 @@ import re
 from bisect import bisect_left, bisect_right
 
 from ..contracts import Quantity, Word
-from .contracts import Doing, Event, Laid, Mention, Pour, RawFood, RawReading
+from .contracts import Doing, Event, Laid, Mention, Pour, RawDoing, RawFood, RawReading
 from .numbers import TIME_UNITS, count, joined, has_number, is_number, parse_amount, unit_name
 from .read import ENDS
 from .reconcile import canonical
@@ -11,6 +11,7 @@ from .reconcile import canonical
 UNCLEAR = 0.5  # Transcribe's own doubt about a word. Units are often marked low and still right, so only numbers count.
 NEAR_WORDS = 25  # an amount further than this from the food's name belongs to something else
 LEAD_S, TAIL_S = 0.3, 0.4
+SHOW_S = 16.0  # the longest a step needs to be shown for
 FLAME = re.compile(r"\b(?:low|medium|high|slow|gentle|strong|full|flame|simmer|off)\b", re.I)  # "until hot" is a sign, not a flame
 
 
@@ -131,7 +132,7 @@ def align(parts: list[RawReading], words: list[Word], pours: list[Pour], duratio
             mention("doneness", look, gloss=s.look_for.strip()[:200])
         start, end = sorted((clip(s.start), clip(s.end)))
         doings.append(Doing(title=" ".join(s.title.split())[:60], text=" ".join(s.text.split()), start=start, end=end,
-                            words=span, film=_span(words, s.film_first, s.film_last), foods=refs, moves=moves, times=times,
+                            words=span, film=_span(words, s.film_first, s.film_last), show=_show(s, start, end), foods=refs, moves=moves, times=times,
                             look_for=(s.look_for or "").strip() or None, heat=s.heat.strip()[:60] if s.heat and FLAME.search(s.heat) else None,
                             prepared=[(canonical(f.ingredient), f.preparation) for f in s.foods if f.preparation and f.ingredient]))
     tools, laid = [], {}
@@ -171,6 +172,13 @@ def fold(doings: list[Doing], advised: set[str]) -> list[Doing]:
         else:
             out.append(d)
     return out
+
+
+def _show(s: RawDoing, start: float, end: float) -> tuple[float, float] | None:
+    if s.show_from is None or s.show_to is None:
+        return None
+    a, b = max(start, s.show_from), min(end, s.show_to)
+    return (a, min(b, a + SHOW_S)) if b - a >= 2 else None
 
 
 # --- where one step ends and the next begins ----------------------------------------
@@ -242,6 +250,21 @@ def outside(words: list[Word], t: float, *, opening: bool) -> float:
         if w.start < t < w.end:
             t = w.start if opening else w.end
     return max(t, 0.0)
+
+
+def best_part(d: Doing, words: list[Word], low: float, high: float) -> tuple[float, float] | None:
+    """What to show of a step: the work being done, with the words that tell it when they are close enough to fit."""
+    told = whole(words, d.film, low, high) if d.film else None
+    if told and told[1] - told[0] > SHOW_S:  # a few words, far apart
+        told = told[0], outside(words, told[0] + SHOW_S, opening=False)
+    seen = (max(low, d.show[0]), min(high, d.show[1])) if d.show else None
+    if seen and seen[1] - seen[0] < 2:
+        seen = None
+    if seen and told:
+        a, b = min(seen[0], told[0]), max(seen[1], told[1])
+        return (a, b) if b - a <= SHOW_S else seen
+    part = seen or told
+    return part if part and part[1] > part[0] else None
 
 
 CLAUSE_S, SENTENCE_S, NARROW_S = 0.3, 5.0, 1.2

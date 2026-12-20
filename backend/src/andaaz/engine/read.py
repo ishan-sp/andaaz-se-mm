@@ -34,7 +34,11 @@ steps: the method, in the order a person would do it, usually 8 to 14. Include t
 grating), lighting the gas, every addition, what to do after it, and how it ends. Follow the order of the pictures.
 Foods that go in more than ten seconds apart are in different steps. Moving a mixture to another vessel starts a new
 step. Work done before the video and only told about (a coconut already grated) belongs to the step where that food is
-used, as its preparation. Never make a step of a greeting, a story, or a preview of the finished dish at the start.
+used, as its preparation. Never make a step of a greeting, a story, or a preview at the start.
+Videos are edited. Many open with quick shots from later in the cooking, and while the cook talks about a food the
+picture may cut to it going in, before that really happens. Such a shot is not the step: when the same thing is seen
+twice, use the one where the cooking has got that far, with the pan as it should look by then. Work out the true order
+from what is already in the pan.
 - first_word, last_word: everything said about this step, whole sentences. Null only if nothing is said.
 - start, end: seconds of the pictures that show it. Steps follow each other and never overlap.
 - title: two to five plain words, such as "Soak the poha".
@@ -51,6 +55,8 @@ used, as its preparation. Never make a step of a greeting, a story, or a preview
 - moves: numbers of the POURS in this step that are not a new food: a mixture tipped into another vessel, water for
   washing, the dish being served.
 - times: the words of each cooking or resting time in this step, number and unit.
+- show_from, show_to: the 4 to 14 seconds of the pictures, within start and end, where the hands are seen doing this step's
+  main action, not someone talking about it. For a step with several actions, the one a beginner most needs to see.
 - film_first, film_last: for a short film of the recipe, the words that tell this step best, three to nine seconds long.
   They begin where a sentence or phrase begins and stop where it stops, so they make sense alone.
 For each food:
@@ -60,7 +66,7 @@ For each food:
   words, such as "small, grated".
 - said_first, said_last: the words that name it here. Null if it is never named.
 - amount_first, amount_last: only the words of the number and its unit ("एक कटोरी", "दो चम्मच", "4", "10 से 15").
-  Null for vague amounts. low, high, unit: that amount in figures. unit is tsp, tbsp, spoon, cup, katori, glass, g, kg,
+  Null for vague amounts. Two numbers side by side can mean "about": "ek paanch kilo" is about 5. low, high, unit: that amount in figures. unit is tsp, tbsp, spoon, cup, katori, glass, g, kg,
   ml, litre, pinch, handful or pieces. "One small onion" is 1 pieces: the number counts even without a unit.
 - pour: the number in POURS that is this food going in. Two foods share a pour only if they fall together. Null if none
   of them is it; never take the nearest one just to fill this in, a closer look is taken later.

@@ -5,7 +5,7 @@ from fractions import Fraction
 from pydantic import BaseModel
 
 from ..contracts import Quantity, Word
-from .align import spans, whole
+from .align import best_part, spans
 from .contracts import Doing, Event, Item, Mention, RawRecipe, RawStep, Timeline, WrittenStep
 from .numbers import figures, kitchen, show
 
@@ -44,11 +44,10 @@ def plan_steps(doings: list[Doing], words: list[Word], mentions: list[Mention], 
         mine = [i for i in dict.fromkeys(refs) if i and i not in placed]
         placed.update(mine)
         heard = words[d.words[0]:d.words[1] + 1] if d.words else [w for w in words if start <= w.start < end]
-        film = whole(words, d.film, start, end) if d.film else None
         plans.append(StepPlan(
             id=f"s{n}", start=start, end=end, reference_frame=min(end, last_frame), spoken=" ".join(w.text for w in heard),
             item_ids=mine, time_ids=[t for t in d.times if t in said], title=d.title, heat=d.heat, look_for=d.look_for,
-            film=film if film and film[1] > film[0] else None, draft=_slots(d.text, [r if r in mine else None for r in refs]),
+            film=best_part(d, words, start, end), draft=_slots(d.text, [r if r in mine else None for r in refs]),
             numbers=figures(" ".join(w.text for w in heard), spoken=True) - {
                 Fraction(i.quantity.low) for i in live if i.id in mine and i.quantity.source == "heard"}))
     if not plans and live:

@@ -399,6 +399,15 @@ def test_a_garbled_number_is_kept_and_asked_about_until_she_settles_it():
     assert fixed.items[0].doubt is None and not [q for q in fixed.questions if q.kind == "which_amount"]
 
 
+def test_a_number_that_is_hard_to_hear_but_just_as_expected_is_not_asked_about():
+    m = mention("m1", 10, heard=HEARD)
+    m.unclear = True
+    for usual, doubt in ((2, None), (30, "unclear")):
+        [item] = reconcile([m], [])
+        compose.typical(RawRecipe(steps=[], typical=[{"item_id": item.id, "low": usual / 2, "high": usual, "unit": HEARD.unit}]), [item])
+        assert item.doubt == doubt
+
+
 def test_saying_it_twice_clearly_once_is_enough():
     a, b = mention("m1", 10, heard=HEARD), mention("m2", 14, heard=HEARD)
     a.unclear = True

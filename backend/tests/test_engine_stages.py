@@ -5,7 +5,7 @@ import pytest
 
 from andaaz.contracts import Quantity, Word
 from andaaz.engine import audit, llm, signals, stages
-from andaaz.engine.align import align, fold, spans
+from andaaz.engine.align import align, best_part, fold, spans
 from andaaz.engine.contracts import Doing, Event, Mention, Pour, RawAmount, RawReading, Rejected
 from andaaz.engine.index import FrameIndex
 from andaaz.engine.measure import accept
@@ -150,7 +150,7 @@ def test_the_budget_refuses_before_spending():
     b.settle(0.08, 0.01)
     b.hold(0.03)
     assert b.spent == 0.01
-    assert sum(stages.CAPS.values()) + 20 * 0.024 < 4  # the longest video, with its speech
+    assert sum(stages.CAPS.values()) + 20 * 0.006 < 4  # the longest video, with Transcribe in Mumbai
 
 
 def test_no_call_starts_without_time_to_finish():
@@ -245,6 +245,15 @@ def test_only_a_garbled_number_is_doubted(number, unit, unclear):
         [("two", number), ("cup", unit), ("milk", "0.9")])]
     _, [m], *_ = aligned([{"ingredient": "milk", "said_first": 2, "said_last": 2, "amount_first": 0, "amount_last": 1}], words)
     assert m.heard == Quantity(source="heard", low=2, high=2, unit="cup") and m.unclear is unclear
+
+
+def test_a_step_is_shown_by_the_work_not_by_the_talk():
+    words = spoken(*[(w, t) for t, w in enumerate("now we cut it. look what a colour. very nice fruit this is.".split())], ("done.", 48))
+    step = Doing(title="Cut", text="Cut it.", start=0, end=50, words=(0, 12), film=(0, 3))
+    assert best_part(step.model_copy(update={"show": (28.0, 38.0)}), words, 0, 50) == (28, 38)  # far from her words
+    assert best_part(step.model_copy(update={"show": (2.0, 9.0)}), words, 0, 50) == (0, 9)  # both fit
+    a, b = best_part(step.model_copy(update={"film": (0, 12)}), words, 0, 50)  # a few words, half a minute apart
+    assert b - a <= 17
 
 
 def test_food_she_only_tells_you_to_add_is_not_a_step_of_its_own():
