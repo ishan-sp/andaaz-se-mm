@@ -1,25 +1,19 @@
 # Andaaz Se
 
-Film an elder cooking and get a recipe a first-timer can follow, where every line traces back to the moment they said or showed it.
+Andaaz Se helps first-time cooks recreate family recipes from the way their elders actually cook. When Dadi makes gajar ka halwa, she might say *thoda sa* while pouring ghee or show what the carrots should look like before adding the next ingredient. A transcript captures her words, but it misses what she showed with her hands and what changed in the pan.
+
+Upload a cooking video and Andaaz Se turns it into an ingredient list, step-by-step instructions, and playable clips from the original recording. It distinguishes amounts the cook said, amounts estimated from the footage, and amounts confirmed by a person. If the recording doesn’t establish an amount, Ask Dadi turns it into a question you can send to the cook in the language she spoke. You can review the evidence, correct a result, and undo a change. Cook Along plays one step at a time, with the cook’s tips and timers alongside it.
 
 Built for AWS Winter Hacks (17-20 December 2026).
 
-- [Live app](https://main.d3aeha51twbtys.amplifyapp.com) and [two example recipes](https://main.d3aeha51twbtys.amplifyapp.com/examples), no sign-in needed
-- [Demo video (1:58)](https://main.d3aeha51twbtys.amplifyapp.com/demo/andaaz-se.mp4)
-- [How the engine works](docs/architecture/FINAL_ARCHITECTURE.md), [how well](docs/architecture/EVALUATION_REPORT.md) and [what it costs](docs/architecture/COST_ANALYSIS.md)
-- [Design](docs/superpowers/specs/2026-12-17-andaaz-se-design.md) and [interface](docs/superpowers/specs/2026-12-19-interface-design.md)
-- [Implementation plan](docs/superpowers/plans/2026-12-17-andaaz-se.md)
-- [Audit](ANDaz_SE_AUDIT.md) and [improvements, with before and after](ANDAZ_SE_IMPROVEMENTS.md)
-- [Hackathon handoff](docs/hackathon-handoff.md)
+- [Live app](https://main.d3aeha51twbtys.amplifyapp.com)
+- [Demo video](https://www.youtube.com/watch?v=eTcipuWURIU)
 
 ## How it works
 
 ![Serverless architecture on AWS: Amplify, API Gateway, Lambda, Step Functions, S3 and DynamoDB](docs/architecture/winter-hacks/01-system.png)
 
 ![How a video becomes a recipe: prepare, listen, watch, resolve, measure, compose, publish](docs/architecture/winter-hacks/02-workflow.png)
-
-AWS Step Functions coordinates the stages. Strands Agents runs structured Claude calls on Amazon Bedrock.
-For each estimate, Measure can call `look_at_frames` once to inspect up to four additional frames.
 
 **The video says what happened. Speech explains it. Models propose, and code decides.**
 
@@ -66,6 +60,12 @@ the video, pointing at an ingredient shows its moments on the timeline, and drag
 The browser shows where each amount comes from: From her, From the video, Confirmed, or Ask her. Cook mode includes a timer and a photo
 comparison. It places your pan along hers, says how it differs and shows the moment it is most like. It does not assess food safety.
 
+## How we used AWS
+
+**AWS open source:** We used Strands Agents to build model-powered parts of the recipe pipeline and AWS CDK to define and deploy the cloud infrastructure.
+
+**AWS services:** The React/TypeScript frontend is hosted on AWS Amplify Hosting. Amazon Cognito handles sign-in, and Amazon API Gateway protects the recipe API. Videos upload directly to private Amazon S3 using presigned links. AWS Step Functions orchestrates AWS Lambda functions that prepare video with ffmpeg, run Amazon Transcribe for timestamped speech, and call Claude Haiku and Sonnet through Amazon Bedrock to analyze frames and interpret cooking steps. Code checks the model’s output against the evidence before publishing. Amazon DynamoDB stores recipes and edits, and Amazon CloudWatch monitors workflow failures.
+
 ## Measured offline
 
 `python evals/bench.py` is free and runs in seconds. It reads spoken amounts in ten languages and plays 15 scripted kitchens
@@ -77,22 +77,7 @@ through the real code, with scripted model answers. So it measures our code, not
 | Amounts right in the kitchens | 8 of 17 (14 kitchens) | 17 of 19 (15 kitchens) |
 | Wrong amounts shown as certain | 4 | 0 (the other 2 become questions) |
 
-## Measured on a full video
-
-Three full runs on Bedrock of a 3 min 48 s Cucumber poha video in Hindi, against notes written by hand:
-
-| | Run 1 | Run 2 | Run 3 |
-|---|---|---|---|
-| Foods found, with none invented | 100% | 100% | 100% |
-| Amounts she said, right | 100% | 100% | 100% |
-| Foods placed at a real pour | 77.8% | 75% | 100% |
-| Checks passed, of 18 | 12 | 14 | 17 |
-| Cost | $0.52 | $0.51 | $0.45 |
-
-What she makes and how much is steady. The exact second of a pour is not. The engine was built while looking at this video, so it
-is not a blind test. Failures and a Kannada video are in the [evaluation report](docs/architecture/EVALUATION_REPORT.md).
-
-## First smoke run, on an earlier engine
+## Measured smoke run, on an earlier engine
 
 One run of the deployed workflow on a 28-second [gajar ka halwa excerpt by Farheen cooking 4u][smoke-video]
 (YouTube Creative Commons Attribution; trimmed from 0:58–1:26), against labels made by hand before the engine ran:

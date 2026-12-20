@@ -11,7 +11,7 @@ the published deadline in the event brief is midnight IST at the end of 20 Decem
 ## Links
 
 - [Live app](https://main.d3aeha51twbtys.amplifyapp.com)
-- [Public demo video (1:58)](https://main.d3aeha51twbtys.amplifyapp.com/demo/andaaz-se.mp4)
+- [Demo video](https://www.youtube.com/watch?v=eTcipuWURIU)
 - [Repository](https://github.com/ishan-sp/andaaz-se-mm) · private at handoff
 - [Submission writeup and setup](../README.md)
 - [Implementation plan](superpowers/plans/2026-12-17-andaaz-se.md) · original
