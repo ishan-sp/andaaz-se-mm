@@ -12,15 +12,15 @@ export interface Mention {
   takes_back: string | null; amount: string | null;
 }
 export interface SeenEvent { id: string; kind: string; start: number; end: number; name: string | null; look: string; confidence: number; looks: string[] }
-export interface Pair { mention: string; event: string; name: number; time: number; sure: number; score: number; won: boolean }
+/** A food she named, with the moment it went in. `apart` is negative when it went in before the words. */
+export interface Pair { mention: string; event: string; apart: number; by: string[]; sure: number }
 export interface MadeItem {
   id: string; name: string | null; group: "matched" | "silent" | "unseen"; mentions: string[]; events: string[]; start: number;
   note: string | null; used: boolean; amount: string | null; source: string;
 }
-export interface Case {
-  call: string; question: string; name: string | null; group: string; start: number; tools: Tool[];
-  finding: { verdict: "found" | "not_found" | "cannot_tell"; start?: number; end?: number; ingredient?: string; confidence?: number } | null;
-}
+export interface Tile { t: number; held: string; action: "tips_in" | "held_over" | "stirs" | "none"; falls?: string | null }
+/** A second look at a short stretch, for foods nobody had placed. */
+export interface Closer { call: string; waiting: string[]; times: number[]; tiles: Tile[]; found: { name: string | null; start: number; end: number }[] }
 export interface Estimate {
   call: string; item: string; name: string; times: number[]; tools: Tool[]; said: string | null; against: string | null;
   confidence: number | null; refused: string | null; kept: string | null;
@@ -32,7 +32,7 @@ export interface Making {
   version: number; duration: number; recorded: boolean; example?: boolean; image: string; frames: Board;
   sound: number[]; hiss: number[]; motion: number[]; lasting: number[]; peaks: number[];
   words: [number, number, string][]; word_count: number; mentions: Mention[]; events: SeenEvent[]; map: Point[];
-  pairs: Pair[]; accept: number; items: MadeItem[]; cases: Case[]; amounts: Estimate[]; steps: MadeStep[];
+  pairs: Pair[]; items: MadeItem[]; closer: Closer[]; amounts: Estimate[]; steps: MadeStep[];
   calls: Call[]; stages: Record<string, { seconds: number; cost: number }>; notes: string[];
 }
 
@@ -73,23 +73,19 @@ export function outcome(made: Making) {
   ].filter(Boolean).join(" ").replace(/([^.])$/, "$1.");
 }
 
-export interface Hit { first_tile: number; last_tile: number; kind: string; ingredient?: string; look?: string; confidence: number }
+export interface Hit { first: number; last: number; what: string; source: string; into: string; sure: number }
 
 export function hitsOf(call: Call | undefined): Hit[] {
   try {
-    return JSON.parse(call?.answer ?? "{}").hits ?? [];
+    return JSON.parse(call?.answer ?? "{}").landed ?? [];
   } catch {
     return []; // a long answer is shortened, so it may not parse
   }
 }
 
-/** Times in a tool's answer: "112.0s, 97.0s". */
-export const timesIn = (text: string): number[] => [...text.matchAll(/(\d+(?:\.\d+)?)s/g)].map((m) => Number(m[1]));
-
-/** The frames one tool call looked at, or found. */
-export function framesOf(tool: Tool): number[] {
-  return tool.name === "look_at_frames" || tool.name === "search_frames" ? timesIn(tool.result) : [];
-}
+/** A call's frames as the sheets it was shown: nine to a sheet, each starting on the last frame of the one before. */
+export const sheetsOf = (times: number[]): number[][] =>
+  Array.from({ length: Math.max(1, Math.ceil((times.length - 1) / 8)) }, (_, k) => times.slice(k * 8, k * 8 + 9));
 
 /** When each stage began. Speech and video are read at the same time, and the rest follow. */
 export function clock(made: Making): { began: Record<string, number>; total: number } {

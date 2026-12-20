@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
-import { fit, framesOf, nearest } from "../../lib/making";
-import type { Case, Making, Pair, Tool } from "../../lib/making";
+import { useMemo, useState } from "react";
+import { fit, nearest } from "../../lib/making";
+import type { Making, Pair } from "../../lib/making";
 import { timecode } from "../../lib/story";
 import type { Scene } from "../Reel";
-import { CARROT, cast, INK, LINE, percent, spell, strip, useAct } from "./room";
+import { CARROT, cast, HALDI, INK, percent, spell, strip, useAct } from "./room";
 import type { Room } from "./room";
 
 const HEAD = 38;
@@ -31,7 +31,7 @@ function thread(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: numbe
   ctx.setLineDash([]);
 }
 
-/** What she said on the left, what went in on the right, and the score of every possible pair. */
+/** What she said on the left, what went in on the right, and who found each moment. */
 export function Match(room: Room) {
   const { made, w, h } = room;
   const { said, seen } = useMemo(() => matchRows(made), [made]);
@@ -39,7 +39,7 @@ export function Match(room: Room) {
     const slip = fix.takes_back && [...said].reverse().find((m) => m !== fix && m.means === fix.takes_back && m.start <= fix.start);
     return slip ? [[slip.id, fix] as const] : [];
   })), [said]);
-  const first = [...corrections.keys()][0] ?? made.pairs.find((p) => !p.won && p.score > 0)?.mention ?? said[0]?.id;
+  const first = [...corrections.keys()][0] ?? made.pairs.find((p) => p.by.includes("close"))?.mention ?? said[0]?.id;
   const [picked, pick] = useState<string | undefined>(first);
   const narrow = w <= 620;
   const foot = narrow ? FOOT.phone : FOOT.wide;
@@ -59,15 +59,15 @@ export function Match(room: Room) {
         const slot = slots.get(n);
         if (!slot) return strip(made, n, w, h + 40, 0);
         return { x: right + size / 2, y: y(slot.group, seen.length), w: size, a: 1, z: 2,
-          ring: picked === seen[slot.group].id || made.pairs.some((p) => p.mention === picked && p.won && p.event === seen[slot.group].id) ? CARROT : undefined };
+          ring: picked === seen[slot.group].id || made.pairs.some((p) => p.mention === picked && p.event === seen[slot.group].id) ? CARROT : undefined };
       },
       under: (ctx, now) => {
         for (const p of [...made.pairs].sort((a, b) => Number(mine(a)) - Number(mine(b)))) {
           const [a, b] = [rowOf.get(p.mention), seenAt.get(p.event)];
-          if (a === undefined || b === undefined || (!p.won && !mine(p))) continue;
+          if (a === undefined || b === undefined) continue;
           const shown = Math.min(1, Math.max(0, (now - 0.3 - a * 0.06) / 0.7));
-          ctx.lineWidth = p.won ? 1.5 + 2 * p.score : 1.5;
-          ctx.strokeStyle = mine(p) ? (p.won ? CARROT : "rgb(191 42 26 / 0.35)") : p.won ? INK : LINE;
+          ctx.lineWidth = mine(p) ? 3 : 2;
+          ctx.strokeStyle = mine(p) ? CARROT : INK;
           ctx.globalAlpha = picked && !mine(p) ? 0.18 : 1;
           if (shown > 0) thread(ctx, left + 4, y(a, said.length), right - 4, y(b, seen.length), shown);
           ctx.globalAlpha = 1;
@@ -76,12 +76,12 @@ export function Match(room: Room) {
     };
   }, [made, w, h, picked]);
   useAct(room, scene, (n) => pick(seen.find((e) => nearest(made.frames.times, (e.start + e.end) / 2) === n)?.id ?? picked));
-  const shown = made.pairs.filter(mine).sort((a, b) => b.score - a.score).slice(0, narrow ? 1 : 2);
+  const shown = made.pairs.filter(mine).slice(0, narrow ? 1 : 2);
   const fix = corrections.get(picked ?? "") ?? said.find((m) => m.id === picked && m.takes_back);
   const item = made.items.find((i) => i.mentions.includes(picked ?? "") || i.events.includes(picked ?? ""));
   const alone = !shown.length && item && (item.group === "unseen" ? (said.find((m) => m.id === picked)?.polarity === "not_added"
-    ? "She said not to add this, so it needs no moment." : "Nothing in the video fits these words. The agent goes looking for it next.")
-    : "She never mentioned this. The agent looks again before it counts.");
+    ? "She said not to add this, so it needs no moment." : "She says it went in, and no one saw when. It stays in the recipe, because she said so.")
+    : "She never mentioned this, so it is asked about unless two looks agree.");
   return (
     <>
       <p className="on-stage label" style={{ left: 0, top: 4 }}>What she said</p>
@@ -100,10 +100,10 @@ export function Match(room: Room) {
           : `She said ${fix.takes_back}, then ${fix.means}. Both now mean ${fix.means}, at the moment it went in.`}</p>}
         {!fix && item?.note && <p className="mended">{item.note}</p>}
         {shown.map((p) => (
-          <p key={p.mention + p.event} className={`sum ${p.won ? "won" : ""}`}>
-            <span>{said.find((m) => m.id === p.mention)?.means} at {timecode(seen.find((e) => e.id === p.event)?.start ?? 0)}</span>
-            <Factor label="same food" value={p.name} />×<Factor label="right time" value={p.time} />×<Factor label="clearly seen" value={p.sure} />
-            =<strong className="tabular-nums">{p.score.toFixed(2)}</strong><em>{p.won ? "matched" : p.score < made.accept ? "too low" : "lost"}</em></p>
+          <p key={p.mention + p.event} className="sum won">
+            <span>{said.find((m) => m.id === p.mention)?.means} went in {apart(p.apart)}.</span>
+            <em>{p.by.map((x) => FOUND[x]).filter(Boolean).join(" ") || "Matched by name and time."}</em>
+            <strong className="tabular-nums">{percent(p.sure)} sure</strong></p>
         ))}
         {alone && <p>{alone}</p>}
       </div>
@@ -111,118 +111,53 @@ export function Match(room: Room) {
   );
 }
 
-const Factor = ({ label, value }: { label: string; value: number }) => (
-  <span className="factor"><i style={{ width: `${value * 100}%` }} /><span>{label}</span><b className="tabular-nums">{value.toFixed(2)}</b></span>
-);
+const FOUND: Record<string, string> = {
+  reading: "The reader joined her words to this moment.", scan: "The watcher, who knew nothing, saw something land here too.",
+  close: "It took a closer look to find.",
+};
+const apart = (s: number) => Math.abs(s) < 1 ? "as she said it" : `${Math.round(Math.abs(s))} s ${s < 0 ? "before" : "after"} she said it`;
 
-const TOOLS: [string, string, string][] = [
-  ["search_frames", "Search the frames", "by meaning, with Titan"], ["look_at_frames", "Look closely", "nine frames at a time"],
-  ["read_transcript", "Read her words", "around a moment"], ["list_events", "Check what was found", "by the first look"],
-];
-const VERDICT = { found: "Found it", not_found: "It didn’t happen", cannot_tell: "Can’t tell" };
-
-function did(tool: Tool): string {
-  const { query, from_s, to_s } = tool.input as { query?: string; from_s?: number; to_s?: number };
-  if (query) return `“${query}”`;
-  return `${spell(Number(from_s ?? 0))} to ${spell(Number(to_s ?? 0))}`;
-}
-
-function outcome(c: Case, made: Making): string {
-  const f = c.finding;
-  if (!f) return "The agent did not answer, so this is left as a question.";
-  if (f.verdict === "cannot_tell") return "So the recipe doesn’t guess. It asks instead.";
-  if (f.verdict === "not_found") return c.group === "unseen" ? "She said it, so it stays, marked as not seen." : "So it is taken back out, or asked about.";
-  const item = made.items.find((i) => i.name === (f.ingredient ?? c.name) && Math.abs(i.start - (f.start ?? c.start)) < 6);
-  return `${f.ingredient ?? c.name}, at ${timecode(f.start ?? c.start)}, ${percent(f.confidence)} sure.${item ? " It is in the recipe." : ""}`;
-}
-
-/** The agent at work on one question: the tools it chose, in order, and what each gave back. */
+/** The stretch between two foods that were found, looked at again tile by tile for the ones that were not. */
 export function Again(room: Room) {
   const { made, w, h } = room;
-  const [which, setWhich] = useState(() => Math.max(0, made.cases.findIndex((c) => c.tools.length > 1)));
-  const [step, setStep] = useState(0);
-  const c = made.cases[which];
-  const tools = c.tools;
-  const done = step >= tools.length;
-  useEffect(() => { // plays once, then waits to be explored
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { setStep(tools.length); return; }
-    setStep(0);
-    const timers = tools.map((_, n) => setTimeout(() => setStep((now) => (now === n ? n + 1 : now)), 2100 * (n + 1)));
-    return () => timers.forEach(clearTimeout);
-  }, [which]);
-  const current = tools[Math.min(step, tools.length - 1)];
+  const [which, setWhich] = useState(() => Math.max(0, made.closer.findIndex((c) => c.found.length)));
+  const c = made.closer[which];
   const wide = w > 720;
-  const top = 70;
-  const nodes = wide ? { x: w * 0.34, w: w * 0.22, h: 72, gap: Math.min(34, (h - top - 170 - 288) / 3) } : { x: 0, w: w / 2 - 5, h: 54, gap: 8 };
-  const nodeAt = (k: number) => wide
-    ? { x: nodes.x, y: top + k * (nodes.h + nodes.gap) }
-    : { x: (k % 2) * (nodes.w + 10), y: top + 96 + Math.floor(k / 2) * (nodes.h + nodes.gap) };
-  const view = wide ? { x: w * 0.62, y: top, w: w * 0.38, h: h - top - 150 } : { x: 0, y: top + 226, w, h: h - top - 226 - 148 };
-  const used = new Map<string, number[]>();
-  tools.forEach((t, n) => used.set(t.name, [...(used.get(t.name) ?? []), n + 1]));
+  const top = 64;
+  const { width, height } = made.frames;
+  const view = wide ? { w: w * 0.64, h: h - top - 20 } : { w, h: (h - top) * 0.6 };
+  const at = useMemo(() => new Map(c.tiles.map((t) => [t.t, t])), [c]);
   const scene = useMemo<Scene>(() => {
-    const times = current ? framesOf(current) : [];
-    const { extra, slots } = cast(made, [times]);
-    const { width, height } = made.frames;
-    const grid = fit(Math.max(times.length, 1), view.w, view.h, height / width, 6);
+    const { extra, slots } = cast(made, [c.times]);
+    const grid = fit(c.times.length, view.w, view.h, height / width, 6);
+    const tall = (grid.w * height) / width;
     return {
       extra, lasts: 1.6,
       place: (n) => {
         const slot = slots.get(n);
-        if (!slot) return strip(made, n, w, h - 12, 0.45);
-        return { x: view.x + (slot.tile % grid.across) * (grid.w + 6) + grid.w / 2,
-          y: view.y + (Math.floor(slot.tile / grid.across) + 0.5) * ((grid.w * height) / width + 6), w: grid.w, a: 1, z: 3 };
-      },
-      under: (ctx, now) => {
-        if (!wide) return;
-        TOOLS.forEach(([name], k) => {
-          const at = nodeAt(k);
-          const visits = used.get(name) ?? [];
-          const active = !done && current?.name === name;
-          const reached = visits.some((n) => n <= step + 1);
-          ctx.lineWidth = reached ? 2.5 : 1.5;
-          ctx.strokeStyle = active ? CARROT : reached ? INK : LINE;
-          thread(ctx, w * 0.26, top + 58, at.x - 6, at.y + nodes.h / 2, active ? Math.min(1, now / 0.6) : 1);
-          if (active) {
-            ctx.lineWidth = 2.5;
-            thread(ctx, at.x + nodes.w + 6, at.y + nodes.h / 2, view.x - 8, view.y + Math.min(view.h / 2, 120), Math.max(0, Math.min(1, (now - 0.5) / 0.6)));
-          }
-        });
+        if (!slot) return strip(made, n, w, h + 40, 0);
+        const action = at.get(c.times[slot.tile])?.action;
+        return { x: (slot.tile % grid.across) * (grid.w + 6) + grid.w / 2, y: top + (Math.floor(slot.tile / grid.across) + 0.5) * (tall + 6), w: grid.w,
+          a: action === "tips_in" || action === "held_over" ? 1 : 0.45, z: 3, ring: action === "tips_in" ? CARROT : action === "held_over" ? HALDI : undefined };
       },
     };
-  }, [made, w, h, which, step]);
+  }, [made, w, h, c]);
   useAct(room, scene, (n) => room.play(made.frames.times[n] - 1, made.frames.times[n] + 1.5));
+  const held = c.tiles.filter((t) => t.action === "tips_in" || t.action === "held_over");
   return (
     <>
-      <div className="on-stage choices" aria-label="Questions the agent was given">
-        {made.cases.map((x, n) => <button key={x.call} type="button" className="chip" aria-pressed={n === which} onClick={() => setWhich(n)}>
-          {x.name ?? "Unknown"}, {timecode(x.start)}</button>)}
+      <div className="on-stage choices" aria-label="Stretches that were looked at again">
+        {made.closer.map((x, n) => <button key={x.call} type="button" className="chip" aria-pressed={n === which} onClick={() => setWhich(n)}>
+          {x.waiting.join(", ")}</button>)}
       </div>
-      <div className="on-stage asked" style={{ top, width: wide ? w * 0.26 : w }}><p className="quiet">The agent was asked</p><p><strong>{c.question}</strong></p></div>
-      {TOOLS.map(([name, title, note], k) => {
-        const at = nodeAt(k);
-        const visits = used.get(name);
-        return (
-          <div key={name} className={`on-stage tool ${visits ? "used" : ""} ${!done && current?.name === name ? "active" : ""}`}
-            style={{ left: at.x, top: at.y, width: nodes.w, height: nodes.h }}>
-            <span><strong>{title}</strong><span>{visits ? `step ${visits.join(" and ")}` : wide ? note : "not needed"}</span></span>
-            <span className="sr-only">{visits ? "used" : "not used"}</span>
-          </div>
-        );
-      })}
-      {wide && current && <div className="on-stage came-back" key={step} style={{ left: 0, top: top + 150, width: w * 0.26 }}>
-        <p className="quiet">{done ? "The answer" : `Step ${step + 1} gave back`}</p>
-        <p>{done ? <><strong>{VERDICT[c.finding?.verdict ?? "cannot_tell"]}.</strong> {outcome(c, made)}</> : framesOf(current).length
-          ? `${framesOf(current).length} ${current.name === "search_frames" ? "moments that fit" : "frames"}, ${framesOf(current).slice(0, 3).map(timecode).join(", ")}${framesOf(current).length > 3 ? "…" : ""}` : `“${current.result || "Nothing."}”`}</p></div>}
-      {current && !framesOf(current).length && <blockquote className="on-stage heard" style={{ left: view.x, top: view.y, width: view.w }}>“{current.result || "Nothing came back."}”</blockquote>}
-      <ol className="on-stage path" style={{ bottom: 34 }}>
-        {tools.map((t, n) => (
-          <li key={n}><button type="button" aria-pressed={!done && step === n} className={n < step ? "past" : ""} onClick={() => setStep(n)}>
-            <i>{n + 1}</i><span><strong>{TOOLS.find(([name]) => name === t.name)?.[1] ?? t.name}</strong>{did(t)}</span></button></li>
-        ))}
-        <li><button type="button" aria-pressed={done} className="end" onClick={() => setStep(tools.length)}>
-          <span><strong>{done || step ? VERDICT[c.finding?.verdict ?? "cannot_tell"] : "Answer"}</strong>{outcome(c, made)}</span></button></li>
-      </ol>
+      <div className="on-stage finding beside" style={wide ? { left: "67%", top } : { top: top + view.h + 12, left: 0 }} key={which}>
+        <p className="quiet">{spell(c.times[0])} to {spell(c.times[c.times.length - 1])}</p>
+        <p><strong>{c.found.length ? c.found.map((f) => `${f.name ?? "Something without a name"}, at ${timecode(f.start)}`).join(". ") : "Nothing was seen going in."}</strong></p>
+        {!c.found.length && <p>So no moment is made up for {c.waiting.join(" and ")}.</p>}
+        <ul className="answers">{held.slice(0, 5).map((t) => <li key={t.t}><strong>{spell(t.t)}</strong>
+          <span className="quiet">{t.action === "tips_in" ? `${t.falls ?? "Something"} leaves the ${t.held}` : `${t.held} held over the pan`}</span></li>)}</ul>
+        <p className="quiet rings"><i className="ring add" />tipped in <i className="ring" />held over the pan</p>
+      </div>
     </>
   );
 }

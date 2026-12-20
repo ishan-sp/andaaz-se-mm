@@ -79,8 +79,8 @@ def test_each_stage_may_call_only_its_own_models(template):
                 text = str(s["Resource"])
                 stage = next(k for k in ("Annotate", "Observe", "Resolve", "Measure", "Compose", "Api") if k in name)
                 allowed[stage] = {m for m in ("haiku-4-5", "sonnet-4-6", "titan-embed-image") if m in text}
-    assert allowed == {"Annotate": {"haiku-4-5"}, "Observe": {"haiku-4-5", "titan-embed-image"},
-                       "Resolve": {"sonnet-4-6", "titan-embed-image"}, "Measure": {"sonnet-4-6"},
+    assert allowed == {"Observe": {"haiku-4-5", "titan-embed-image"},
+                       "Resolve": {"sonnet-4-6"}, "Measure": {"sonnet-4-6"},
                        "Compose": {"sonnet-4-6"}, "Api": {"haiku-4-5", "sonnet-4-6", "titan-embed-image"}}
 
 

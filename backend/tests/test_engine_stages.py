@@ -4,14 +4,15 @@ from types import SimpleNamespace
 import pytest
 
 from andaaz.contracts import Quantity, Word
-from andaaz.engine import audit, llm, questions, signals, stages
-from andaaz.engine.annotate import annotate, contiguous
-from andaaz.engine.contracts import Event, Item, Mention, RawAmount, Rejected, StepSpan
+from andaaz.engine import audit, llm, signals, stages
+from andaaz.engine.align import align, fold, spans
+from andaaz.engine.contracts import Doing, Event, Mention, Pour, RawAmount, RawReading, Rejected
 from andaaz.engine.index import FrameIndex
-from andaaz.engine.investigate import investigate
 from andaaz.engine.measure import accept
-from andaaz.engine.observe import merge
+from andaaz.engine.read import windows
 from andaaz.engine.reconcile import reconcile
+from andaaz.engine.scan import close_look, scan
+from andaaz.engine.settle import in_order, settle
 from andaaz.engine.sheets import contact_sheet
 from andaaz.engine.view import TimelineView
 from andaaz.transcript import parse_words
@@ -21,23 +22,30 @@ WORDS = [("ab", 4), ("thoda", 4.5), ("sa", 5), ("ghee", 5.5), ("daalo", 6), ("do
          ("cheeni", 13), ("paanch", 15), ("minute", 15.5)]
 
 
-def speech(prompt, tools):
-    return {"steps": [{"id": "a", "first_word": 0, "last_word": 4}, {"id": "b", "first_word": 5, "last_word": 9}],
-            "mentions": [
-                {"kind": "ingredient", "first_word": 1, "last_word": 3, "ingredient": "ghee"},
-                {"kind": "ingredient", "first_word": 5, "last_word": 7, "ingredient": "sugar", "amount_first": 5,
-                 "amount_last": 6, "claimed_low": 9, "claimed_high": 9, "claimed_unit": "cup"},
-                {"kind": "duration", "first_word": 8, "last_word": 9, "amount_first": 8, "amount_last": 9},
-                {"kind": "ingredient", "first_word": 90, "last_word": 99, "ingredient": "nonsense"}]}
+def ghee(**more):
+    return {"ingredient": "ghee", "said_first": 1, "said_last": 3, "pour": 1, **more}
 
 
-def sees_ghee(prompt, tools):  # every sheet shows ghee going in at tiles 5 to 7
-    return {"hits": [{"first_tile": 5, "last_tile": 7, "kind": "add", "ingredient": "ghee", "look": "golden",
-                      "confidence": 0.9}]}
+def sugar(**more):
+    return {"ingredient": "sugar", "said_first": 7, "said_last": 7, "amount_first": 5, "amount_last": 6, "low": 9, "high": 9,
+            "unit": "cup", **more}
+
+
+def reading(prompt, tools, one=None, two=None):
+    return {"steps": [
+        {"title": "Melt the ghee", "first_word": 0, "last_word": 4, "start": 3, "end": 11, "text": "Melt {1} in a pan.",
+         "foods": [one or ghee()]},
+        {"title": "Add the sugar", "first_word": 5, "last_word": 9, "start": 11, "end": 19, "text": "Stir in {1}.",
+         "foods": [two or sugar(), {"ingredient": "nonsense", "said_first": 90, "said_last": 99}],
+         "times": [{"first_word": 8, "last_word": 9}]}]}
+
+
+def sees_ghee(prompt, tools):
+    return {"landed": [{"first": 5, "last": 6.5, "what": "golden liquid", "source": "spoon", "into": "pan", "sure": 0.9}]}
 
 
 def nothing(prompt, tools):
-    return {"hits": []}
+    return {"landed": []}
 
 
 def amount(prompt, tools):
@@ -45,14 +53,14 @@ def amount(prompt, tools):
 
 
 def writer(prompt, tools):
-    plan = json.loads(prompt.split("DATA\n")[1].split("\nFix these")[0])["plan"]
+    steps = json.loads(prompt.split("DATA\n")[1].split("\nFix these")[0])["steps"]
     return {"steps": [{"id": p["id"], "text": " ".join([f"Add {{item:{i}}} gently." for i in p["items"]]
                                                        + [f"Wait {{time:{t}}}." for t in p["times"]]) or "Stir well."}
-                      for p in plan]}
+                      for p in steps]}
 
 
-def cannot_tell(prompt, tools):
-    return {"verdict": "cannot_tell", "confidence": 0.1}
+def no_tiles(prompt, tools):
+    return {"tiles": []}
 
 
 def run(models, **world):
@@ -61,10 +69,10 @@ def run(models, **world):
     return stages.run_all(ctx), ctx, s3
 
 
-GOOD = dict(speech=speech, sheet=sees_ghee, finding=cannot_tell, amount=amount, recipe=writer)
+GOOD = dict(reading=reading, pours=sees_ghee, tiles=no_tiles, amount=amount, recipe=writer)
 
 
-# --- whole runs, one per mode in the plan ------------------------------------------------
+# --- whole runs --------------------------------------------------------------------------
 
 def test_a_normal_video():
     tl, *_ = run(FakeModels(**GOOD), words=WORDS)
@@ -75,54 +83,44 @@ def test_a_normal_video():
     # Her words, not the model's claim of nine cups.
     assert amounts["sugar"] == Quantity(source="heard", low=2, high=2, unit="spoon")
     text = " ".join(s.instruction for s in recipe.steps)
-    assert "1–2 tbsp ghee" in text and "2 spoon sugar" in text and "5 min" in text
+    assert "1–2 tbsp ghee" in text and "2 spoons sugar" in text and "5 min" in text
+    assert [s.title for s in tl.steps] == ["Melt the ghee", "Add the sugar"] and not tl.questions
 
 
-@pytest.mark.parametrize("audio", [True, False])
-def test_nobody_speaks(audio):
-    tl, *_ = run(FakeModels(**{**GOOD, "speech": None}), audio=audio)
-    assert tl.mode == "visual_only" and TimelineView(tl).recipe().ingredients[0].name == "ghee"
-    assert TimelineView(tl).recipe().steps
+def test_nobody_speaks():
+    silent = {"steps": [{"title": "Melt the ghee", "start": 3, "end": 11, "text": "Melt {1}.", "foods": [
+        {"ingredient": "ghee", "pour": 1}]}]}
+    tl, *_ = run(FakeModels(**{**GOOD, "reading": lambda *a: silent}), audio=False)
+    assert tl.mode == "visual_only" and TimelineView(tl).recipe().ingredients[0].name == "ghee" and tl.steps
 
 
-def test_nothing_visible_falls_back_to_the_words():
-    tl, *_ = run(FakeModels(**{**GOOD, "sheet": nothing}), words=WORDS)
-    assert tl.mode == "speech_only" and {i.name for i in tl.items} == {"ghee", "sugar"}
-    assert [q.item_id for q in tl.questions if q.kind == "amount"]
+def test_nothing_seen_falls_back_to_the_words():
+    tl, *_ = run(FakeModels(**{**GOOD, "pours": nothing, "reading": lambda p, t: reading(p, t, ghee(pour=None))}), words=WORDS)
+    assert tl.mode == "speech_only" and {i.name for i in tl.items} == {"ghee", "sugar"} and all(i.included for i in tl.items)
+    assert {q.kind for q in tl.questions} == {"amount"}  # never "did she add ghee?": she said she did
 
 
-def test_a_dark_video_is_not_sent_to_the_model():
-    models = FakeModels(**GOOD)
-    tl, *_ = run(models, words=WORDS, shade=2)
-    assert "RawSheet" not in models.asked and tl.mode == "speech_only"
-    assert tl.coverage.partial and tl.coverage.gaps[0].reason == "Too dark to see."
+def test_the_scan_is_down():
+    """The reading still has pictures of its own."""
+    tl, *_ = run(FakeModels(**{**GOOD, "pours": None, "reading": lambda p, t: reading(
+        p, t, ghee(pour=None, lands_from=5, lands_to=6))}), words=WORDS)
+    assert tl.mode == "full" and tl.items[0].start == 5 and tl.items[0].confidence < 0.75
 
 
-def test_the_vision_model_is_down():
-    tl, *_ = run(FakeModels(**{**GOOD, "sheet": None}), words=WORDS)
-    assert tl.mode == "speech_only" and any("speech alone" in n for n in tl.coverage.notes)
-
-
-def test_the_speech_model_is_down():
-    tl, *_ = run(FakeModels(**{**GOOD, "speech": None}), words=WORDS)
-    assert tl.mode == "visual_only" and any("video alone" in n for n in tl.coverage.notes)
-
-
-def test_everything_after_seeing_is_down():
-    tl, *_ = run(FakeModels(speech=speech, sheet=sees_ghee), words=WORDS)
+def test_the_writer_is_down():
+    tl, *_ = run(FakeModels(**{**GOOD, "recipe": None, "amount": None}), words=WORDS)
     recipe = TimelineView(tl).recipe()
-    assert any("plain form" in n for n in tl.coverage.notes) and "Add ghee." in recipe.steps[0].instruction
-    assert recipe.questions and audit.problems(tl) == []
+    assert recipe.steps[0].instruction == "Melt ghee in a pan." and recipe.questions and audit.problems(tl) == []
 
 
-def test_both_halves_down_is_a_failure_not_an_empty_recipe():
+def test_a_video_nobody_could_read_is_a_failure_not_an_empty_recipe():
     with pytest.raises(RuntimeError):
         run(FakeModels(), words=WORDS)
 
 
 def test_a_video_without_cooking_is_turned_down_in_plain_words():
     with pytest.raises(Rejected, match="couldn't find any cooking"):
-        run(FakeModels(**{**GOOD, "speech": lambda *a: {"steps": [], "mentions": []}, "sheet": nothing}), words=WORDS)
+        run(FakeModels(**{**GOOD, "reading": lambda *a: {"steps": [], "missing": True}, "pours": nothing}), words=WORDS)
 
 
 # --- money, time, retries ------------------------------------------------------------------
@@ -152,7 +150,7 @@ def test_the_budget_refuses_before_spending():
     b.settle(0.08, 0.01)
     b.hold(0.03)
     assert b.spent == 0.01
-    assert sum(stages.CAPS.values()) <= 2.50
+    assert sum(stages.CAPS.values()) + 20 * 0.024 < 4  # the longest video, with its speech
 
 
 def test_no_call_starts_without_time_to_finish():
@@ -170,15 +168,32 @@ def test_a_writer_that_invents_amounts_is_replaced_by_code():
 
     models = FakeModels(**{**GOOD, "recipe": liar})
     tl, *_ = run(models, words=WORDS)
-    assert models.asked.count("RawRecipe") == 3
+    assert models.asked.count("RawRecipe") == 2
     assert "water" not in TimelineView(tl).recipe().model_dump_json()
 
 
-def test_tiles_that_do_not_exist_are_ignored():
-    tl, *_ = run(FakeModels(**{**GOOD, "sheet": lambda *a: {"hits": [
-        {"first_tile": 9, "last_tile": 9, "kind": "add", "ingredient": "gold", "confidence": 1}]}}), words=WORDS,
-        seconds=3)
-    assert "gold" not in {i.name for i in tl.items}
+def test_a_failed_attempt_still_counts_towards_the_limit():
+    event, s3 = kitchen(words=WORDS)
+    models = FakeModels(**{**GOOD, "reading": None})
+    caps = []
+
+    def gate(cap, left):
+        caps.append(round(cap, 2))
+        models(cap, left)
+        models.budget.spent = 0.5
+        return models
+
+    ctx = stages.Run(stages.Files(s3, "b", event), event, models=gate)
+    for _ in range(2):
+        with pytest.raises(RuntimeError):
+            stages.resolve(ctx)
+    assert caps == [1.6, 1.1]
+
+
+def test_moments_that_do_not_exist_are_ignored():
+    pours, _ = scan(lambda t: jpeg(), 3, FakeModels(pours=lambda *a: {"landed": [
+        {"first": 90, "last": 91, "what": "gold", "source": "hand", "into": "pan", "sure": 1}]}))
+    assert pours == []
 
 
 @pytest.mark.parametrize("change", [
@@ -193,82 +208,169 @@ def test_estimates_are_ranges_and_know_her_measures():
     assert (q.low, q.high, q.unit) == (1.6, 2.5, "steel katori")
 
 
-def test_a_step_is_not_pictured_by_the_next_one():
-    """From the second real run: the ghee step ran on until the pan was full of carrot."""
-    words = parse_words(json.loads(transcript(("ghee", 0), ("gajar", 10))))
-    spans = [StepSpan(id="a", first_word=0, last_word=0), StepSpan(id="b", first_word=1, last_word=1)]
-    change = Event(id="e1", kind="state_change", start=9, end=16, confidence=0.9)
-    first, second = audit.plan_steps(spans, words, [], [change], [], 20, 19.5)
-    assert first.end == first.reference_frame == 10 and second.start == 10
+# --- putting words and pours together ----------------------------------------------------
+
+def spoken(*words):
+    return parse_words(json.loads(transcript(*words)))
 
 
-# --- the investigator ------------------------------------------------------------------------
-
-def case(finding, items, events=()):
-    models = FakeModels(finding=finding)
-    return investigate(items, [], [], list(events), lambda t: jpeg(), 30, FrameIndex([4.0], [[1, 0, 0.5]]), models)
-
-
-UNSEEN = Item(id="i1", group="unseen", name="ghee", start=20, end=21)
-BLANK = Item(id="i2", group="silent", name=None, start=5, end=6, event_ids=["e1"], confidence=0.7)
-E1 = Event(id="e1", kind="add", start=5, end=6, confidence=0.7, frames=[5.0])
+def aligned(foods, words, pours=(), **step):
+    raw = RawReading.model_validate({"steps": [{"title": "Cook", "start": 0, "end": 60, "text": " ".join(
+        f"Add {{{n}}}." for n in range(1, len(foods) + 1)), "foods": foods, **step}]})
+    return align([raw], words, list(pours), 60, 59.5)
 
 
-def looks(a, b, **answer):
-    def solve(prompt, tools):
-        assert "4.0s" in tools["search_frames"](query="ghee")
-        if b > a:
-            tools["look_at_frames"](from_s=a, to_s=b)
-        return {"verdict": "found", "start": 5, "end": 6, "confidence": 0.9, **answer}
-    return solve
+def test_an_amount_whose_food_was_not_caught_is_not_given_to_the_next_one():
+    """From a real recording: "a quarter spoon (name lost) and a little lemon juice"."""
+    words = spoken(("वन", 1), ("फोर्थ", 1.5), ("चम्मच", 2), ("और", 3), ("थोड़ा", 3.5), ("नींबू", 4))
+    [doing], mentions, *_ = aligned([{"ingredient": "lemon juice", "said_first": 5, "said_last": 5, "amount_first": 0,
+                                      "amount_last": 2, "low": 0.25, "unit": "spoon"}], words)
+    assert [(m.ingredient, m.heard and m.heard.low) for m in mentions] == [(None, 0.25), ("lemon juice", None)]
+    assert doing.text == "Add {2}." and len(doing.foods) == 2
 
 
-def test_it_finds_what_was_said_but_missed():
-    [item], events, _ = case(looks(4, 8), [UNSEEN])
-    assert item.group == "matched" and item.start == 5 and events[0].detectors == ["investigator"]
+def test_an_amount_that_was_read_but_not_pointed_at_is_found_by_the_name():
+    words = spoken(("एक", 1), ("छोटी", 1.5), ("साइज", 2), ("का", 2.5), ("कुकंबर", 3))
+    food = {"ingredient": "cucumber", "said_first": 4, "said_last": 4, "low": 1, "high": 1, "unit": "pieces"}
+    _, [m], *_ = aligned([food], words)
+    assert m.heard == Quantity(source="heard", low=1, high=1, unit="pieces")
+    _, [m], *_ = aligned([food | {"low": 3}], words)
+    assert m.heard is None  # code could not find a three
 
 
-def test_it_joins_an_unnamed_addition_instead_of_counting_it_twice():
-    items, events, _ = case(looks(4, 8), [UNSEEN, BLANK], [E1])
-    assert len(items) == 1 and items[0].event_ids == ["e1"] and len(events) == 1
+@pytest.mark.parametrize("number,unit,unclear", [("0.3", "0.9", True), ("0.9", "0.3", False)])
+def test_only_a_garbled_number_is_doubted(number, unit, unclear):
+    """Transcribe often marks a correct unit word low, so that alone proves nothing."""
+    words = [Word(i=n, text=t, start=n, end=n + 0.5, confidence=float(c)) for n, (t, c) in enumerate(
+        [("two", number), ("cup", unit), ("milk", "0.9")])]
+    _, [m], *_ = aligned([{"ingredient": "milk", "said_first": 2, "said_last": 2, "amount_first": 0, "amount_last": 1}], words)
+    assert m.heard == Quantity(source="heard", low=2, high=2, unit="cup") and m.unclear is unclear
 
 
-@pytest.mark.parametrize("finding", [looks(0, 0), looks(10, 12), looks(4, 8, confidence=0.4)])
-def test_a_claim_about_frames_it_never_saw_is_ignored(finding):
-    [item], events, _ = case(finding, [UNSEEN])
-    assert item.group == "unseen" and not events
+def test_food_she_only_tells_you_to_add_is_not_a_step_of_its_own():
+    a, b = Doing(title="Fry", text="Fry {1}.", start=0, end=9, foods=[("m1", "e1")]), Doing(
+        title="Forgotten", text="Add {1} first.", start=9, end=9.6, foods=[("m2", None)])
+    [one] = fold([a, b], {"m2"})
+    assert one.text == "Fry {1}. Add {2} first." and one.foods == [("m1", "e1"), ("m2", None)]
 
 
-def test_an_unnamed_addition_gets_its_name():
-    [item], *_ = case(looks(4, 8, ingredient="cardamom"), [BLANK], [E1])
-    assert item.name == "cardamom" and item.included
+def test_steps_never_overlap_and_keep_their_pours():
+    words = spoken(*[("w." if n % 8 == 7 else "w", n * 0.6) for n in range(100)])
+    events = [Event(id="e1", kind="add", start=18, end=20, confidence=1), Event(id="e2", kind="add", start=31, end=33, confidence=1)]
+    doings = [Doing(title="a", text="", start=0, end=25, words=(0, 47), foods=[(None, "e1")]),
+              Doing(title="b", text="", start=25, end=60, words=(48, 99), foods=[(None, "e2")])]
+    (a, b), (c, d) = spans(doings, words, events, 60)
+    assert a <= 18 and 20 <= b <= c <= 31 and d >= 33 and [w for w in words if w.end <= b][-1].text == "w."
 
 
-def test_carrot_mistaken_for_meat_is_put_right():
-    """From the first real run: the fast model saw raw meat in a halwa, twice, with 0.98 confidence."""
-    meat = Item(id="i2", group="silent", name="meat", start=5, end=6, event_ids=["e1"], confidence=0.98)
-    event = E1.model_copy(update={"ingredient": "meat"})
-    items, events, _ = case(looks(4, 8, ingredient="grated carrot"),
-                            [UNSEEN.model_copy(update={"name": "carrot"}), meat], [event])
-    assert [(i.name, i.group, i.event_ids) for i in items] == [("carrot", "matched", ["e1"])]
-    assert events[0].ingredient == "carrot"
+def test_long_videos_are_read_in_parts_cut_at_a_pause():
+    words = spoken(*[("w." if n % 10 == 9 else "w", n * 0.6) for n in range(1200)])
+    cuts = windows(words, 719.5)
+    assert len(cuts) == 3 and cuts[0][1] == cuts[1][0] and cuts[-1][1] == 719.5
+    assert any(w.end == cuts[0][1] and w.text == "w." for w in words)
 
 
-@pytest.mark.parametrize("answer,included", [("milk", True), ("white bowl", False), (None, False)])
-def test_an_unspoken_addition_needs_two_independent_answers(answer, included):
-    """From the first cloud run: an emptied white bowl became milk, because the question suggested milk."""
-    asked = []
+def test_a_part_that_was_already_read_is_not_paid_for_again():
+    event, s3 = kitchen(words=WORDS)
+    models = FakeModels(**{**GOOD, "pours": nothing})
+    ctx = stages.Run(stages.Files(s3, "b", event), event, models=models)
+    stages.resolve(ctx)
+    del s3.files[f"{ctx.files.base}/{ctx.files.run}/resolve.json"]
+    stages.resolve(ctx)
+    assert models.asked.count("RawReading") == 1
 
-    def solve(prompt, tools):
-        asked.append(prompt + tools["list_events"](from_s=0, to_s=20))
-        return looks(4, 8, ingredient=answer)(prompt, tools)
 
-    milk = BLANK.model_copy(update={"name": "milk", "confidence": 0.85})
-    event = E1.model_copy(update={"ingredient": "milk"})
-    spoken = Mention(id="m1", kind="doneness", first_word=0, last_word=0, start=0, end=1, quote="x")
-    items, *_ = investigate([milk], [], [spoken], [event], lambda t: jpeg(), 30, FrameIndex([4.0], [[1, 0, 0.5]]),
-                            FakeModels(finding=solve))
-    assert "milk" not in asked[0] and items[0].included is included
+# --- the scan and the closer look -----------------------------------------------------------
+
+def said(n, t, name):
+    return Mention(id=f"m{n}", kind="ingredient", first_word=0, last_word=0, start=t, end=t + 1, quote="x", ingredient=name)
+
+
+def pour(n, a, b, sure=0.9):
+    return Pour(id=f"p{n}", start=a, end=b, sure=sure)
+
+
+def seen(n, p, name, mention=None):
+    return Event(id=f"e{n}", kind="add", start=p.start, end=p.end, ingredient=name, confidence=1, pour=p.id, mention_id=mention)
+
+
+def tiles(*rows):
+    return lambda *a: {"tiles": [{"t": t, "held": held, "action": action, "falls": "x"} for t, held, action in rows]}
+
+
+def test_three_seasonings_in_six_seconds_each_get_their_own_moment():
+    """From a real recording: the scan saw only the salt, and her voice runs six seconds late."""
+    salt = pour(1, 184.5, 186)
+    order = [("m1", None), ("m2", None), ("m3", "e1")]
+    look = tiles((178.5, "glass bowl", "tips_in"), (179, "glass bowl", "tips_in"), (181, "steel spoon", "held_over"),
+                 (183, "steel spoon", "held_over"), (184.5, "pink spoon", "tips_in"))
+    events, _ = settle(order, [said(1, 182, None), said(2, 184, "lemon juice"), said(3, 187, "salt")],
+                       [seen(1, salt, "salt", "m3")], [salt], lambda t: jpeg(), 220, FakeModels(tiles=look))
+    when = {e.mention_id: e.start for e in events}
+    assert when["m1"] == 178.5 and 180 < when["m2"] < 184.5 and when["m3"] == 184.5
+
+
+def test_two_foods_cannot_both_be_sure_of_one_pour():
+    p = pour(1, 50, 52)
+    events, _ = settle([("m1", "e1"), ("m2", "e2")], [said(1, 50, "lemon"), said(2, 51, "salt")],
+                       [seen(1, p, "lemon", "m1"), seen(2, p, "salt", "m2")], [p], lambda t: jpeg(), 100, FakeModels(tiles=no_tiles))
+    assert all(e.confidence < 0.75 for e in events)
+
+
+def test_water_is_not_taken_for_the_food_that_went_in_before_it():
+    """From a real recording: the rice flakes at 20 s were put on the washing water at 24 s."""
+    water = Event(id="e2", kind="transfer", start=24, end=26, confidence=1, pour="p1")
+    look = tiles((20, "bowl", "held_over"), (24, "tap", "tips_in"), (25, "tap", "tips_in"))
+    events, _ = settle([("m1", None)], [said(1, 21, "poha")], [water], [pour(1, 24, 26)], lambda t: jpeg(), 40, FakeModels(tiles=look))
+    assert next(e for e in events if e.mention_id == "m1").start == 20
+
+
+def test_a_food_nobody_mentions_needs_both_looks():
+    p = pour(1, 5, 6)
+    both, _ = settle([(None, "e1")], [], [seen(1, p, "salt")], [p], lambda t: jpeg(), 30, FakeModels(tiles=no_tiles))
+    alone, _ = settle([(None, "e1")], [], [seen(1, p, "salt").model_copy(update={"pour": None})], [], lambda t: jpeg(), 30,
+                      FakeModels(tiles=no_tiles))
+    assert reconcile([], both)[0].included and not reconcile([], alone)[0].included
+
+
+def test_at_most_three_closer_looks():
+    names, order, events, pours = [], [], [], []
+    for n in range(1, 11):
+        names.append(said(n, n * 30, f"food {n}"))
+        if n % 2:
+            order.append((f"m{n}", None))
+        else:
+            pours.append(pour(n, n * 30, n * 30 + 1))
+            events.append(seen(n, pours[-1], f"food {n}", f"m{n}"))
+            order.append((f"m{n}", f"e{n}"))
+    models = FakeModels(tiles=no_tiles)
+    _, notes = settle(order, names, events, pours, lambda t: jpeg(), 400, models)
+    assert models.asked.count("RawTiles") == 3 and notes
+
+
+def test_waiting_foods_keep_their_order():
+    found = [pour(1, 10, 11, 0.6), pour(2, 12, 13), pour(3, 14, 15)]
+    assert [(n, p.start) for n, p in in_order([12, 14], found)] == [(0, 12), (1, 14)]
+    assert in_order([], found) == [] and in_order([5], []) == []
+
+
+def test_a_closer_look_tells_two_spoons_apart():
+    found = close_look([k / 2 for k in range(10)], lambda t: jpeg(), FakeModels(tiles=tiles(
+        (0, "steel spoon", "tips_in"), (0.5, "steel spoon", "tips_in"), (1, "pink spoon", "stirs"), (2, "glass bowl", "tips_in"),
+        (90, "ghost", "tips_in"))), {})
+    assert [(p.start, p.end) for p in found] == [(0, 0.5), (2, 2)]
+
+
+def test_a_stretch_that_could_not_be_watched_is_a_gap():
+    broken = iter([True, True])
+
+    def some(prompt, tools):
+        if prompt[0]["text"].startswith("Tiles from 0 ") and next(broken, False):
+            raise RuntimeError
+        return nothing(prompt, tools)
+
+    pours, gaps = scan(lambda t: jpeg(), 99.5, FakeModels(pours=some))
+    assert pours == [] and [(g.start, g.end) for g in gaps] == [(0, 40)]
 
 
 def test_a_glimpse_of_the_bowls_does_not_move_the_real_addition():
@@ -281,80 +383,12 @@ def test_a_glimpse_of_the_bowls_does_not_move_the_real_addition():
     assert item.start == 8 and item.event_ids == ["e2", "e1"]
 
 
-def test_pointing_at_bowls_is_not_an_addition():
-    def deny(prompt, tools):
-        tools["look_at_frames"](from_s=4, to_s=8)
-        return {"verdict": "not_found", "confidence": 0.9}
-
-    assert case(deny, [BLANK.model_copy(update={"name": "water"})], [E1])[:2] == ([], [])
-
-
-def test_an_unspoken_addition_nobody_checked_is_asked_about():
-    [item], *_ = case(cannot_tell, [BLANK.model_copy(update={"name": "water", "confidence": 0.98})], [E1])
-    assert item.confidence == 0.7
-    assert "was_it_added" in {q.kind for q in questions.build([item], [E1])}
-
-
-def test_the_agent_is_cut_off_after_five_tool_calls():
-    replies = []
-
-    def greedy(prompt, tools):
-        replies.extend(tools["list_events"](from_s=0, to_s=9) for _ in range(7))
-        return cannot_tell(prompt, tools)
-
-    case(greedy, [UNSEEN])
-    assert [r for r in replies].count("No more looks. Answer now.") == 2
-
-
 # --- smaller parts ----------------------------------------------------------------------------
-
-def test_long_speech_is_read_in_blocks_and_one_bad_block_is_a_gap():
-    words = parse_words(json.loads(transcript(*[("w", n * 0.6) for n in range(1200)])))
-    seen, broken = [], (500, 750)
-
-    def block(prompt, tools):
-        first = int(prompt.split("|")[0])
-        seen.append(first)
-        if first in broken:
-            raise RuntimeError
-        return {"steps": [{"id": "x", "first_word": first, "last_word": first + 5}],
-                "mentions": [{"kind": "ingredient", "first_word": w, "last_word": w, "ingredient": "milk"}
-                             for w in (first + 1, first + 550) if w < 1200]}
-
-    steps, mentions, gaps = annotate(words, 720, FakeModels(speech=block))
-    assert sorted(seen) == [0, 500, 500, 750, 1000]  # the block that failed was tried again, in halves
-    assert [m.first_word for m in mentions] == [1, 1001]  # words 500+ belong to the block that failed
-    assert len(gaps) == 2 and (steps[0].first_word, steps[-1].last_word) == (0, 1199)
-
-
-def test_steps_cover_every_word_once():
-    spans = contiguous([StepSpan(id="b", first_word=6, last_word=7), StepSpan(id="a", first_word=2, last_word=3)], 10)
-    assert [(s.first_word, s.last_word) for s in spans] == [(0, 5), (6, 9)] and contiguous([], 10) == []
-
-
-def test_two_looks_at_one_moment_are_one_event():
-    a = Event(id="", kind="add", start=5, end=6, ingredient="milk", confidence=0.6, detectors=["sweep"])
-    b = Event(id="", kind="add", start=6.5, end=7, ingredient=None, confidence=0.7, detectors=["closeup"])
-    c = Event(id="", kind="add", start=6.5, end=7, ingredient="carrot", confidence=0.7, detectors=["closeup"])
-    [one] = merge([a, b])
-    assert (one.start, one.end, one.ingredient) == (5, 7, "milk") and one.confidence == pytest.approx(0.8)
-    assert len(merge([a, c])) == 2
-
 
 def test_frame_search_spreads_out_and_survives_saving():
     ix = FrameIndex([0.0, 1.0, 10.0], [[1, 0], [0.99, 0.1], [0, 1]])
     assert [t for t, _ in FrameIndex.load(ix.dump()).search([1, 0], k=2)] == [0.0, 10.0]
     assert FrameIndex.load(FrameIndex([], []).dump()).search([1, 0]) == []
-
-
-@pytest.mark.parametrize("second,kept", [("white liquid (milk) poured from a bowl into the pan", False), ("condensed milk", True)])
-def test_two_models_must_give_the_same_name_to_a_food_nobody_mentions(second, kept):
-    """An emptied white bowl, as two real models described it."""
-    guess = Item(id="i2", group="silent", name="condensed milk", start=5, end=6, event_ids=["e1"], confidence=0.8)
-    said = [Mention(id="m1", kind="ingredient", first_word=0, last_word=0, start=1, end=2, quote="ghee", ingredient="ghee")]
-    models = FakeModels(finding=looks(4, 6, ingredient=second, confidence=0.93))
-    [item], *_ = investigate([guess], [], said, [E1], lambda t: jpeg(), 30, FrameIndex([4.0], [[1, 0, 0.5]]), models)
-    assert item.included is kept
 
 
 def test_the_search_index_is_kept_where_the_ask_box_looks():
@@ -374,9 +408,9 @@ def test_one_failed_request_loses_nothing():
             return handler(prompt, tools)
         return call
 
-    again = run(FakeModels(**GOOD | {k: flaky(k, GOOD[k]) for k in ("speech", "sheet", "recipe")}), words=WORDS)[0]
+    again = run(FakeModels(**GOOD | {k: flaky(k, GOOD[k]) for k in ("reading", "pours", "recipe")}), words=WORDS)[0]
     plain = run(FakeModels(**GOOD), words=WORDS)[0]
-    assert failed == {"speech", "sheet", "recipe"} and not again.coverage.partial
+    assert failed == {"reading", "pours", "recipe"} and not again.coverage.partial
     assert TimelineView(again).recipe().ingredients == TimelineView(plain).recipe().ingredients
     assert [s.text for s in again.steps] == [s.text for s in plain.steps]
 
@@ -388,21 +422,9 @@ def test_a_spent_budget_is_never_tried_again():
         calls.append(1)
         raise llm.OutOfBudget
 
-    words = parse_words(json.loads(transcript(("milk", 1))))
     with pytest.raises(RuntimeError):
-        annotate(words, 20, FakeModels(speech=broke))
+        run(FakeModels(**{**GOOD, "reading": broke}), words=WORDS)
     assert len(calls) == 1
-
-
-@pytest.mark.parametrize("number,unit,unclear", [("0.3", "0.9", True), ("0.9", "0.3", False)])
-def test_only_a_garbled_number_is_doubted(number, unit, unclear):
-    """Transcribe often marks a correct unit word low, so that alone proves nothing."""
-    words = [Word(i=n, text=t, start=n, end=n + 0.5, confidence=float(c)) for n, (t, c) in enumerate(
-        [("two", number), ("cup", unit), ("milk", "0.9")])]
-    raw = {"steps": [], "mentions": [{"kind": "ingredient", "first_word": 0, "last_word": 2, "ingredient": "milk",
-                                      "amount_first": 0, "amount_last": 1}]}
-    _, [m], _ = annotate(words, 10, FakeModels(speech=lambda p, t: raw))
-    assert m.heard == Quantity(source="heard", low=2, high=2, unit="cup") and m.unclear is unclear
 
 
 def test_signals_notice_a_lasting_change():

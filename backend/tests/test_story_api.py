@@ -109,6 +109,16 @@ def test_a_recipe_from_an_older_engine_still_plays_and_can_be_read_again(ready):
     assert request("POST /recipes/{id}/process", rid)[0] == 409
 
 
+def test_a_recipe_the_engine_would_read_better_now_offers_it(ready):
+    request, table, s3, rid, send = ready
+    key = f"work/user-a/{rid}/timeline.json"
+    old = json.loads(s3.get_object(Bucket=BUCKET, Key=key)["Body"].read()) | {"schema_version": 2}
+    s3.put_object(Bucket=BUCKET, Key=key, Body=json.dumps(old).encode())
+    s = story(ready)
+    assert s["reread"] and not s["read_only"] and "start over" in s["notes"][0]  # it still works as before until then
+    assert request("POST /recipes/{id}/process", rid)[0] == 202
+
+
 def test_answers_teach_what_her_words_mean(ready):
     _, table, *_, send = ready
     q = next(x for x in story(ready)["questions"] if "cardamom" in x["prompt"])
@@ -119,6 +129,7 @@ def test_answers_teach_what_her_words_mean(ready):
 
 def test_how_it_was_made_is_the_owners_alone_and_old_recipes_still_show_something(ready):
     request, _, s3, rid, _ = ready
+    from andaaz.engine import making
     from tests.kitchen import jpeg
     prefix = f"work/user-a/{rid}"
     for t in range(0, sample.SECONDS * 1000, 500):
@@ -126,7 +137,7 @@ def test_how_it_was_made_is_the_owners_alone_and_old_recipes_still_show_somethin
     status, made = request("GET /recipes/{id}/making", rid)
     assert status == 200 and not made["recorded"] and made["calls"] == [] and made["pairs"]
     assert made["image"].startswith("data:image/jpeg;base64,") and len(made["frames"]["times"]) <= 96
-    s3.put_object(Bucket=BUCKET, Key=f"{prefix}/making.json", Body=b'{"recorded": true}')
+    s3.put_object(Bucket=BUCKET, Key=f"{prefix}/making.json", Body=json.dumps({"recorded": True, "version": making.VERSION}).encode())
     made = request("GET /recipes/{id}/making", rid)[1]
     assert made["recorded"] and f"{prefix}/making.jpg" in made["image"]
     assert request("GET /recipes/{id}/making", rid, sub="user-b")[0] == 404

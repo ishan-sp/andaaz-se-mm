@@ -84,6 +84,7 @@ class Timer(BaseModel):
 
 class StoryStep(BaseModel):
     id: str
+    title: str | None = None
     pieces: list[Piece]
     text: str
     look_for: str | None = None
@@ -93,6 +94,7 @@ class StoryStep(BaseModel):
     frame: float | None = None
     additions: list[str] = []
     timers: list[Timer] = []
+    shots: list["FilmCut"] = []  # the part of the video that tells this step
 
 
 class Chapter(BaseModel):
@@ -192,6 +194,9 @@ class Media(BaseModel):
     video: str | None = None
     frames: dict[str, str] = {}
     expires_in: int = 0
+
+
+StoryStep.model_rebuild()
 
 
 class Story(BaseModel):
@@ -298,7 +303,7 @@ def build(tl: Timeline, measures: dict[str, float] | None = None) -> Story:
 
     def addition(i: Item) -> Addition:
         size = measures.get((i.quantity.unit or "").lower())
-        status = "ask" if i.id in asked else "check" if not i.certain and (
+        status = "ask" if i.id in asked else "check" if not i.certain and not i.advised and (
             i.conflict or i.ambiguous_with or i.group == "unseen" or i.confidence < 0.75) else "sure"
         return Addition(
             id=i.id, name=i.name, start=i.start, end=i.end, amount=_amount(i.quantity), source=i.quantity.source,
@@ -312,7 +317,7 @@ def build(tl: Timeline, measures: dict[str, float] | None = None) -> Story:
             millilitres=Amount(low=round(i.quantity.low * size), high=round(i.quantity.high * size), unit="ml")
             if size and i.quantity.source != "unknown" else None)
 
-    prepared = {x.name: x.preparation for x in tl.laid} | {m.ingredient: m.gloss for m in tl.mentions if m.kind == "prep"}
+    prepared = {x.name: x.preparation for x in tl.laid} | {m.ingredient: m.gloss for m in tl.mentions if m.kind == "prep"} | tl.prepared
 
     def step_of(t: float) -> str | None:
         return next((s.id for s in reversed(tl.steps) if s.start <= t), tl.steps[0].id if tl.steps else None)
@@ -324,6 +329,8 @@ def build(tl: Timeline, measures: dict[str, float] | None = None) -> Story:
     ingredients = [IngredientLine(key=f"{key}{'-optional' if optional else ''}", name=rows[0].name, optional=optional, preparation=prepared.get(key),
                                   total=total([i.quantity for i in rows]), additions=[i.id for i in rows])
                    for (key, optional), rows in groups.items()]
+
+    shots = view.shots()
 
     def step(s) -> StoryStep:
         template, refs = view.templates[s.id]
@@ -345,8 +352,9 @@ def build(tl: Timeline, measures: dict[str, float] | None = None) -> Story:
             at = m.end()
         if at < len(template):
             pieces.append(Piece(text=template[at:]))
-        return StoryStep(id=s.id, pieces=pieces, text="".join(p.text for p in pieces), look_for=s.look_for, heat=heat.get(s.id),
-                         start=s.start, end=s.end, frame=s.reference_frame, additions=refs, timers=timers)
+        return StoryStep(id=s.id, title=s.title, pieces=pieces, text="".join(p.text for p in pieces), look_for=s.look_for, heat=s.heat or heat.get(s.id),
+                         start=s.start, end=s.end, frame=s.reference_frame, additions=refs, timers=timers,
+                         shots=[FilmCut(start=c.start, end=c.end, caption=c.caption) for c in shots.get(s.id, [])])
 
     def question(q) -> StoryQuestion:
         item, options = view.items[q.item_id], []
@@ -407,7 +415,7 @@ def build(tl: Timeline, measures: dict[str, float] | None = None) -> Story:
         tips=[Tip(text=m.gloss, quote=m.quote, start=m.start, end=m.end, step_id=step_of(m.start))
               for m in tl.mentions if m.kind == "tip"],
         steps=steps, chapters=sorted(chapters, key=lambda c: (c.start, c.end, c.label)),
-        questions=[question(q) for q in tl.questions], films=films, lines=_lines(tl), notes=tl.coverage.notes,
+        questions=[question(q) for q in tl.questions], films=films, lines=_lines(tl), notes=[],
         history=_history(tl))
 
 

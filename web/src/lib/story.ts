@@ -42,6 +42,8 @@ export interface Addition {
 
 export interface StoryStep {
   id: string;
+  title?: string | null;
+  shots?: Cut[];
   pieces: { text: string; addition: string | null }[];
   text: string;
   look_for: string | null;
@@ -216,6 +218,7 @@ export function messageToHer(story: Story) {
 
 /** The parts of the short film that belong to a step. Every step has something to show. */
 export function stepCuts(story: Story, step: StoryStep): Cut[] {
+  if (step.shots?.length) return step.shots;
   const next = story.steps[story.steps.indexOf(step) + 1];
   const first = story.steps[0] === step;
   const cuts = (story.films.short?.cuts ?? []).filter((c) => {
@@ -246,7 +249,9 @@ export function filmStep(cuts: Cut[], index: number, t: number): { index: number
 
 const fractions: [number, string][] = [[0.25, "¼"], [1 / 3, "⅓"], [0.5, "½"], [2 / 3, "⅔"], [0.75, "¾"]];
 
-const plurals: Record<string, string> = { cup: "cups", pinch: "pinches", packet: "packets" };
+const plurals: Record<string, string> = {
+  cup: "cups", pinch: "pinches", packet: "packets", spoon: "spoons", katori: "katoris", glass: "glasses", handful: "handfuls",
+};
 
 const metric = new Set(["g", "kg", "ml", "litre"]);
 
@@ -266,6 +271,35 @@ export function showAmount({ low, high, unit }: Amount, scale = 1) {
 /** An estimate always says "about". */
 export function amountOf(addition: Addition, scale = 1) {
   return addition.amount ? `${addition.source === "seen" ? "about " : ""}${showAmount(addition.amount, scale)}` : "";
+}
+
+const counted = new Set(["peanut", "cashew", "almond", "raisin", "pistachio", "walnut", "pea", "lentil", "clove", "chickpea"]);
+
+/** 4 green chillies, 10 curry leaves. Mirrors several() in backend/src/andaaz/engine/audit.py. */
+function several(name: string) {
+  for (const [one, many] of [["leaf", "leaves"], ["chilli", "chillies"], ["tomato", "tomatoes"], ["potato", "potatoes"]]) {
+    if (name.endsWith(one)) return name.slice(0, -one.length) + many;
+  }
+  return name.endsWith("s") ? name : `${name}s`;
+}
+
+/** An addition the way a recipe says it: "2 tbsp ghee", "4 green chillies". */
+export function called(addition: Addition, scale = 1) {
+  const name = addition.name ?? "something";
+  const { amount } = addition;
+  if (!amount) return name;
+  const pieces = amount.unit === "pieces";
+  const many = pieces ? amount.high * scale > 1 : counted.has(name.split(" ").at(-1)!);
+  return `${amountOf(addition, scale).replace(/ pieces$/, "")} ${many ? several(name) : name}`;
+}
+
+/** A step's instruction for this many servings. */
+export function instruction(story: Story, step: StoryStep, scale = 1) {
+  if (scale === 1) return step.text;
+  return step.pieces.map((p) => {
+    const a = p.addition && story.additions.find((x) => x.id === p.addition);
+    return a && a.amount ? called(a, scale) : p.text;
+  }).join("");
 }
 
 export function showTotal({ amounts, unknown }: IngredientLine["total"], scale = 1) {

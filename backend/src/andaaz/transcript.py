@@ -4,6 +4,7 @@ import unicodedata
 from .contracts import Word
 
 LANGUAGES = {"hi-IN", "en-IN", "ta-IN", "te-IN", "bn-IN", "mr-IN", "gu-IN", "kn-IN", "ml-IN", "pa-IN"}
+MIXED = {"hi-IN", "en-IN", "ta-IN", "te-IN"}  # the ones Transcribe can follow when a cook switches between them
 
 
 def job_params(job: str, bucket: str, prefix: str, output: str, languages: list[str]) -> dict:
@@ -17,8 +18,11 @@ def job_params(job: str, bucket: str, prefix: str, output: str, languages: list[
         "OutputKey": f"{prefix}/{output}",
         "Settings": {"ShowSpeakerLabels": True, "MaxSpeakerLabels": 4},
     }
-    if len(languages) == 1:  # identification needs at least two options
-        params["LanguageCode"] = languages[0]
+    main = [x for x in languages if x != "en-IN"] or languages
+    if len(languages) == 1 or len(main) == 1 and main[0] not in MIXED:  # Kannada with English words is sent as Kannada
+        params["LanguageCode"] = main[0]
+    elif set(languages) - MIXED:
+        params.update(IdentifyLanguage=True, LanguageOptions=list(languages))  # one of them, whichever is spoken most
     else:
         params.update(IdentifyMultipleLanguages=True, LanguageOptions=list(languages))
     return params

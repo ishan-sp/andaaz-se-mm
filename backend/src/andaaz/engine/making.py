@@ -13,14 +13,14 @@ from PIL import Image
 from ..contracts import Quantity
 from . import signals
 from .audit import SLOT
-from .contracts import Event, Mention, RawAmount, Timeline
+from .contracts import RawAmount, Timeline
 from .index import FrameIndex
 from .measure import refusal
 from .numbers import show
-from .reconcile import ACCEPT, canonical, corrected, gap, identity, score, time_prior
+from .reconcile import canonical, gap
 from .view import TimelineView
 
-VERSION = 1
+VERSION = 2
 MAX_FRAMES, TILE, ACROSS = 240, 240, 16
 POINTS = 360  # of each signal: a screen has no room for more
 ANSWER = 6000  # characters of one raw answer
@@ -58,30 +58,18 @@ def _near(index: FrameIndex) -> list[dict]:
             for n, t in enumerate(index.times)]
 
 
-def _pairs(mentions: list[Mention], events: list[Event], tl: Timeline) -> list[dict]:
-    """Each food she named against each moment something went in: the score, and the three numbers it is made of."""
-    meant, _ = corrected(mentions)
-    home = {m: set(i.event_ids) for i in tl.items for m in i.mention_ids}
-    out = []
-    for m in meant:
-        if m.kind != "ingredient" or m.polarity == "not_added":
-            continue
-        rows = [{"mention": m.id, "event": e.id, "name": identity(m, e), "time": round(max(
-                    time_prior(m.tense, gap(m, e)), 0.3 if identity(m, e) >= 0.8 else 0), 3),
-                 "sure": round(0.5 + 0.5 * e.confidence, 3), "score": round(score(m, e), 3),
-                 "won": e.id in home.get(m.id, ())} for e in events if e.kind == "add"]
-        rows.sort(key=lambda r: (not r["won"], -r["score"], r["event"]))
-        out += [r for r in rows if r["won"] or r["score"] > 0][:5]
-    return out
+def _pairs(tl: Timeline) -> list[dict]:
+    """Each food she named with the moment it went in, and who found that moment."""
+    said, seen = {m.id: m for m in tl.mentions}, {e.id: e for e in tl.events}
+    rows = [(said[m], seen[e]) for i in tl.items for m in i.mention_ids for e in i.event_ids if m in said and e in seen]
+    return [{"mention": m.id, "event": e.id, "apart": round(gap(m, e), 1), "by": e.detectors, "sure": e.confidence} for m, e in rows]
 
 
 def build(tl: Timeline, sig: dict, parts: dict[str, dict] | None = None, index: FrameIndex | None = None,
           measures: dict[str, float] | None = None) -> dict:
     """`parts` holds each stage's saved result. Without it, only what can be worked out again is returned."""
     parts, view = parts or {}, TimelineView(tl)
-    seen = [Event.model_validate(e) for e in parts.get("vision", {}).get("events", [])] or tl.events
-    mentions = [Mention.model_validate(m) for m in parts.get("speech", {}).get("mentions", [])] or tl.mentions
-    calls, amounts, cases = [], [], []
+    calls, amounts, looks = [], [], []
     for stage, part in parts.items():
         for c in sorted(part.get("calls") or [], key=lambda c: c["at"]):
             calls.append({"id": f"c{len(calls) + 1}", "stage": stage, **c, "answer": _answer(c["answer"])})
@@ -94,9 +82,12 @@ def build(tl: Timeline, sig: dict, parts: dict[str, dict] | None = None, index: 
                     "against": raw and raw.scale_reference, "confidence": raw and raw.confidence,
                     "refused": refusal(raw, measures or {}) if raw else "The model did not answer.",
                     "kept": show(now.quantity) if raw and now and now.quantity.source == "seen" else None})
-            elif c["for"] == "case":
-                cases.append(mine | {"question": c["question"], "name": c["item"], "group": c["group"],
-                                     "start": c["start"], "finding": c["answer"]})
+            elif c["for"] == "close":
+                tiles = (c["answer"] or {}).get("tiles", [])
+                placed = {m.id: e for m in tl.mentions for e in tl.events if e.mention_id == m.id and "close" in e.detectors}
+                looks.append({"call": calls[-1]["id"], "waiting": c["waiting"], "times": c["times"], "tiles": tiles, "found": [
+                    {"name": m.ingredient, "start": e.start, "end": e.end} for m in tl.mentions if (e := placed.get(m.id))
+                    and c["times"][0] <= e.start <= c["times"][-1]]})
     live = {i.id: i for i in tl.items}
     peaks = signals.candidates(sig, max(4, int(tl.duration / 30))) if sig.get("motion") else []
     return {
@@ -107,22 +98,22 @@ def build(tl: Timeline, sig: dict, parts: dict[str, dict] | None = None, index: 
         "mentions": [{"id": m.id, "kind": m.kind, "first": m.first_word, "last": m.last_word, "start": m.start,
                       "end": m.end, "quote": m.quote, "means": m.ingredient if m.kind == "ingredient" else m.gloss,
                       "tense": m.tense, "polarity": m.polarity, "takes_back": m.takes_back,
-                      "amount": show(m.heard) if m.heard else None} for m in mentions],
+                      "amount": show(m.heard) if m.heard else None} for m in tl.mentions],
         "events": [{"id": e.id, "kind": e.kind, "start": e.start, "end": e.end, "name": canonical(e.ingredient),
-                    "look": e.look, "confidence": e.confidence, "looks": e.detectors} for e in seen],
+                    "look": e.look, "confidence": e.confidence, "looks": e.detectors} for e in tl.events],
         "map": _near(index) if index else [],
-        "pairs": _pairs(mentions, seen, tl), "accept": ACCEPT,
+        "pairs": _pairs(tl),
         "items": [{"id": i.id, "name": i.name, "group": i.group, "mentions": i.mention_ids, "events": i.event_ids,
                    "start": i.start, "note": i.conflict, "used": i.included,
                    "amount": show(i.quantity) if i.quantity.source != "unknown" else None,
                    "source": i.quantity.source} for i in tl.items],
-        "cases": cases, "amounts": amounts,
+        "closer": looks, "amounts": amounts,
         "steps": [{"id": s.id, "template": s.text, "start": s.start, "end": s.end,
                    "slots": {f"{kind}:{ref}": view.text(f"{{{kind}:{ref}}}") for kind, ref in SLOT.findall(s.text)
                              if kind == "time" or ref in live}} for s in tl.steps],
         "calls": calls,
         "stages": {k: {"seconds": s, "cost": tl.coverage.cost_usd.get(k, 0)} for k, s in tl.coverage.seconds.items()},
-        "notes": tl.coverage.notes,
+        "notes": [*tl.coverage.notes, *(n for part in parts.values() for n in part.get("notes", []))],
     }
 
 

@@ -149,16 +149,16 @@ export function Cut(room: Room) {
   );
 }
 
-const STAGES: [string, string][] = [["speech", "Her words"], ["vision", "The video"], ["resolve", "Open questions"], ["measure", "Amounts"], ["compose", "Writing"]];
+const STAGES: [string, string][] = [["speech", "Her words"], ["vision", "Watching"], ["resolve", "Reading"], ["measure", "Amounts"], ["compose", "Writing"]];
 const SERVICES: [string, string, string[]][] = [
   ["S3", "keeps the video, privately", ["speech", "vision", "resolve", "measure", "compose"]], ["Step Functions", "runs the stages, retries each alone", ["speech", "vision", "resolve", "measure", "compose"]],
   ["Lambda", "ffmpeg and every rule in code", ["speech", "vision", "resolve", "measure", "compose"]], ["Transcribe", "her words, with times", ["speech"]],
-  ["Claude Haiku", "on Bedrock: quick reading and looking", ["speech", "vision"]], ["Titan", "on Bedrock: what frames look like", ["vision", "resolve"]],
-  ["Claude Sonnet", "on Bedrock: judging, measuring, writing", ["resolve", "measure", "compose"]], ["DynamoDB", "the recipe and her corrections", ["compose"]],
+  ["Claude Haiku", "on Bedrock: watching every half second", ["vision"]], ["Titan", "on Bedrock: what frames look like", ["vision"]],
+  ["Claude Sonnet", "on Bedrock: reading, measuring, writing", ["resolve", "measure", "compose"]], ["DynamoDB", "the recipe and her corrections", ["compose"]],
 ];
 const LANE = 15;
 const CHART = 176;
-export const runHeight = (made: Making) => CHART + 70 + STAGES.reduce((sum, [id]) => sum + laneHeight(made.calls.filter((c) => c.stage === id)), 0);
+export const runHeight = (made: Making) => CHART + 70 + STAGES.filter(([id]) => made.stages[id]?.cost).reduce((sum, [id]) => sum + laneHeight(made.calls.filter((c) => c.stage === id)), 0);
 const laneHeight = (calls: Call[]) => Math.max(50, (Math.max(0, ...rows(calls).values()) + 1) * LANE + 14);
 
 /** Every call on one clock, under the services that ran it. */
@@ -176,7 +176,7 @@ export function Run(room: Room) {
       <ul className="on-stage services">
         {SERVICES.map(([name, note, used]) => <li key={name} className={!stage || used.includes(stage) ? "on" : ""}><strong>{name}</strong><span>{note}</span></li>)}
       </ul>
-      {STAGES.filter(([id]) => made.stages[id]).map(([id, name]) => {
+      {STAGES.filter(([id]) => made.stages[id]?.cost).map(([id, name]) => {
         const calls = made.calls.filter((c) => c.stage === id);
         const lanes = rows(calls);
         const high = laneHeight(calls);

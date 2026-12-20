@@ -43,15 +43,16 @@ class Models:
         self.budget, self.seconds_left, self._bedrock = Budget(cap), seconds_left, None
         self.calls, self.began = [], time.monotonic()  # what was asked and answered, for "How it was made"
 
-    def ask(self, role: str, system: str, prompt, schema, *, tools=(), max_tokens: int = 1500, about: dict | None = None):
+    def ask(self, role: str, system: str, prompt, schema, *, tools=(), max_tokens: int = 1500, about: dict | None = None,
+            reads: int = 6000):
         """One structured answer. Raises OutOfBudget or OutOfTime before starting, never halfway. `about` says what
-        the call was for, and is kept with it."""
+        the call was for, and is kept with it. `reads` is the most it can take in, in tokens."""
         from strands import Agent
 
         if self.seconds_left() < 60:
             raise OutOfTime
         price_in, price_out = PRICES[role]
-        held = (6000 * price_in + max_tokens * price_out) / 1e6 * (2 if tools else 1)
+        held = (reads * price_in + max_tokens * price_out) / 1e6 * (2 if tools else 1)
         self.budget.hold(held)
         agent = Agent(model=(fast if role == "fast" else vision)(max_tokens=max_tokens), system_prompt=system,
                       tools=list(tools), callback_handler=None)

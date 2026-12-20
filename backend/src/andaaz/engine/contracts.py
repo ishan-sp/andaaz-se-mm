@@ -3,9 +3,9 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from ..contracts import Quantity, StepSpan, Word
+from ..contracts import Quantity, Word
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3  # 3: words and pictures are read together. Older recipes can be read again.
 
 Tense = Literal["upcoming", "now", "earlier", "afterthought"]
 Polarity = Literal["added", "not_added", "optional"]
@@ -23,46 +23,94 @@ class Rejected(Exception):
 
 # --- what models return -----------------------------------------------------------
 
-class RawMention(BaseModel):
-    kind: MentionKind
+class RawFood(BaseModel):
+    """One helping of one food, the first time it is used."""
+
+    ingredient: str | None = None
+    preparation: str | None = None
+    said_first: int | None = None
+    said_last: int | None = None
+    amount_first: int | None = None
+    amount_last: int | None = None
+    low: float | None = None
+    high: float | None = None
+    unit: str | None = None
+    pour: int | None = None
+    lands_from: float | None = None
+    lands_to: float | None = None
+    use: Literal["added", "optional", "advised"] = "added"
+    corrects: str | None = None
+    sure: float = Field(1.0, ge=0, le=1)
+
+
+class RawSpan(BaseModel):
     first_word: int
     last_word: int
-    ingredient: str | None = Field(None, description="plain English name, for example ghee, milk, carrot")
-    tense: Tense = "now"
-    polarity: Polarity = "added"
-    amount_first: int | None = Field(None, description="first word of the amount or time, number and unit only")
-    amount_last: int | None = None
-    claimed_low: float | None = None
-    claimed_high: float | None = None
-    claimed_unit: str | None = None
-    takes_back: str | None = Field(None, description="the food she named by mistake and now corrects, in plain English")
-    gloss: str | None = Field(None, description="tip, heat, prep, tool and serves only: her meaning in plain English")
 
 
-class RawSpeech(BaseModel):
-    steps: list[StepSpan]
-    mentions: list[RawMention]
+class RawDoing(BaseModel):
+    """One step of the method, as read from the words and the pictures together."""
+
+    title: str
+    first_word: int | None = None
+    last_word: int | None = None
+    start: float
+    end: float
+    text: str
+    look_for: str | None = None
+    look_first: int | None = None
+    look_last: int | None = None
+    heat: str | None = None
+    foods: list[RawFood] = []
+    moves: list[int] = []
+    times: list[RawSpan] = []
+    film_first: int | None = None
+    film_last: int | None = None
 
 
-class RawHit(BaseModel):
-    first_tile: int = Field(ge=1, le=9)
-    last_tile: int = Field(ge=1, le=9)
-    kind: EventKind
-    ingredient: str | None = Field(None, description="plain English name, or null if unclear")
-    look: str = Field("", description="what it looks like, for example white powder")
-    confidence: float = Field(ge=0, le=1)
+class RawTip(RawSpan):
+    text: str
 
 
-class RawSheet(BaseModel):
-    hits: list[RawHit]
+class RawUnused(BaseModel):
+    ingredient: str
+    at: float
 
 
-class Finding(BaseModel):
-    verdict: Literal["found", "not_found", "cannot_tell"]
-    ingredient: str | None = None
-    start: float | None = None
-    end: float | None = None
-    confidence: float = Field(ge=0, le=1)
+class RawReading(BaseModel):
+    steps: list[RawDoing] = []
+    tips: list[RawTip] = []
+    tools: list[str] = []
+    serves: RawSpan | None = None
+    unused: list[RawUnused] = []
+    missing: bool = False
+
+
+class RawPour(BaseModel):
+    """Something seen going in, by a watcher who knows nothing about the recipe."""
+
+    first: float = Field(description="seconds written on the first tile where it is falling, or first seen in the vessel")
+    last: float = Field(description="seconds on the last tile where more of it is still arriving")
+    what: str = Field(description="plain look first, then a food name only if you can tell, such as 'white powder'")
+    source: str = Field(description="what it comes out of: spoon, bowl, hand, packet, grater, tap")
+    into: str = Field(description="the vessel it lands in, such as 'steel bowl'")
+    sure: float
+
+
+class RawPours(BaseModel):
+    landed: list[RawPour] = []
+
+
+class RawTile(BaseModel):
+    t: float
+    held: str = Field(description="what is above the vessel: 'small glass bowl', 'steel spoon', 'empty hand', 'nothing'")
+    action: Literal["tips_in", "held_over", "stirs", "none"] = Field(
+        description="tips_in: something leaves it into the vessel. held_over: it is above the vessel and nothing is seen falling")
+    falls: str | None = Field(None, description="what leaves it, by look, or null")
+
+
+class RawTiles(BaseModel):
+    tiles: list[RawTile]
 
 
 class RawAmount(BaseModel):
@@ -92,18 +140,6 @@ class RawStep(BaseModel):
 class RawRecipe(BaseModel):
     steps: list[RawStep]
     typical: list[Typical] = []
-
-
-class RawLaid(BaseModel):
-    ingredient: str
-    preparation: str | None = None
-    picture: int = Field(description="number of the frame that shows it best")
-    confidence: float = Field(ge=0, le=1)
-
-
-class RawSpread(BaseModel):
-    laid_out: list[RawLaid] = []
-    tools: list[str] = []
 
 
 class Trouble(BaseModel):
@@ -157,7 +193,20 @@ class Mention(BaseModel):
     unclear: bool = False  # the recording garbles the number itself
     takes_back: str | None = None  # an earlier name, or this same one if only the amount was wrong
     claimed: Quantity | None = None  # the model's reading when code cannot check it; only pre-fills a question
+    advised: bool = False  # she forgot it on camera, and says to add it
     gloss: str | None = None  # her tip, heat, preparation, tool or number of people, in English
+
+
+class Pour(BaseModel):
+    """Something went in here, whatever it was."""
+
+    id: str
+    start: float
+    end: float
+    look: str = ""
+    out_of: str = ""
+    into: str = ""
+    sure: float = 1.0
 
 
 class Event(BaseModel):
@@ -170,6 +219,8 @@ class Event(BaseModel):
     confidence: float = Field(ge=0, le=1)
     frames: list[float] = []
     detectors: list[str] = []
+    pour: str | None = None  # the pour the blind scan saw
+    mention_id: str | None = None  # the words that name it, when the reading already knows
 
     @model_validator(mode="after")
     def ordered(self):
@@ -201,6 +252,7 @@ class Item(BaseModel):
     doubt: Literal["unclear", "unusual"] | None = None  # why a known amount is worth checking with her
     typical: Typical | None = None
     suggestion: Quantity | None = None
+    advised: bool = False  # she forgot it on camera, and says to add it
     certain: bool = False  # a person settled that this was added
     rejected: bool = False
 
@@ -209,6 +261,23 @@ class Item(BaseModel):
         if self.rejected or self.polarity == "not_added" or not self.name:
             return False
         return self.certain or self.group != "silent" or self.confidence >= 0.6
+
+
+class Doing(BaseModel):
+    """One step as it was read, pointing at mentions and events."""
+
+    title: str
+    text: str  # with {1}, {2} for its own foods
+    start: float
+    end: float
+    words: tuple[int, int] | None = None
+    film: tuple[int, int] | None = None
+    foods: list[tuple[str | None, str | None]] = []  # (mention, event) of each
+    moves: list[str] = []  # events where nothing new goes in: tipped into another vessel, washed, served
+    prepared: list[tuple[str | None, str | None]] = []  # (food, how it is prepared)
+    times: list[str] = []
+    look_for: str | None = None
+    heat: str | None = None
 
 
 class WrittenStep(BaseModel):
@@ -220,6 +289,9 @@ class WrittenStep(BaseModel):
     start: float
     end: float
     reference_frame: float | None = None
+    title: str | None = None
+    heat: str | None = None
+    film: tuple[float, float] | None = None  # the part the short film keeps
 
 
 class AskDadi(BaseModel):
@@ -294,6 +366,7 @@ class Timeline(BaseModel):
     steps: list[WrittenStep] = []
     questions: list[AskDadi] = []
     laid: list[Laid] = []
+    prepared: dict[str, str] = {}  # how each food is prepared
     tools: list[str] = []
     help: Help | None = None
     her_language: str | None = None  # when it is not English

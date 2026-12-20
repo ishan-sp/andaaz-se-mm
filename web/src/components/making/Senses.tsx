@@ -1,9 +1,9 @@
 import { useMemo, useRef, useState } from "react";
-import { count, fit, framesOf, hitsOf, nearest } from "../../lib/making";
+import { count, fit, hitsOf, nearest, sheetsOf } from "../../lib/making";
 import type { Making, Mention } from "../../lib/making";
 import { timecode } from "../../lib/story";
 import type { Place, Scene } from "../Reel";
-import { CARROT, cast, GONE, HALDI, INK, LINE, percent, spell, strip, useAct } from "./room";
+import { CARROT, cast, GONE, INK, LINE, percent, spell, strip, useAct } from "./room";
 import type { Room } from "./room";
 
 const FRONT = { z: 1000 };
@@ -181,18 +181,14 @@ export function Listen(room: Room) {
   );
 }
 
-/** The contact sheets the model was shown, with what it answered about each. */
+/** The contact sheets the watcher was shown, with every moment it saw something land. */
 export function Watch(room: Room) {
   const { made, w, h } = room;
-  const kinds = useMemo(() => {
-    const of = (name: string) => made.calls.filter((c) => c.for === name && c.times?.length);
-    return { sweep: of("sweep"), closeup: of("closeup") };
-  }, [made]);
-  const [kind, setKind] = useState<"sweep" | "closeup">("sweep");
+  const calls = useMemo(() => made.calls.filter((c) => c.for === "scan" && c.times?.length), [made]);
   const [open, setOpen] = useState<number>();
-  const sheets = useMemo(() => kinds[kind].length ? kinds[kind].map((c) => c.times!)
-    : Array.from({ length: Math.ceil(made.frames.times.length / 9) }, (_, k) => made.frames.times.slice(k * 9, k * 9 + 9)), [kinds, kind, made]);
-  const hits = useMemo(() => kinds[kind].map((c) => hitsOf(c)), [kinds, kind]);
+  const sheets = useMemo(() => calls.length ? calls.flatMap((c) => sheetsOf(c.times!)) : sheetsOf(made.frames.times), [calls, made]);
+  const all = useMemo(() => calls.flatMap(hitsOf), [calls]);
+  const hits = useMemo(() => sheets.map((s) => all.filter((x) => x.first <= s[s.length - 1] && x.last >= s[0])), [sheets, all]);
   const { width, height } = made.frames;
   const ratio = height / width;
   const top = 64;
@@ -209,8 +205,8 @@ export function Watch(room: Room) {
         const slot = slots.get(n);
         if (!slot) return { ...GONE, x: w / 2, y: h * 0.6 };
         const { group, tile } = slot;
-        const hit = hits[group]?.find((x) => tile + 1 >= x.first_tile && tile + 1 <= x.last_tile);
-        const ring = hit ? (hit.kind === "add" ? CARROT : HALDI) : undefined;
+        const t = sheets[group][tile];
+        const ring = hits[group].some((x) => t >= x.first && t <= x.last) ? CARROT : undefined;
         if (open === group) {
           const cell = big / 3;
           return { x: cell * (tile % 3) + cell / 2, y: top + cell * ratio * (Math.floor(tile / 3) + 0.5), w: cell - 8, a: 1, z: 5, ring };
@@ -227,26 +223,23 @@ export function Watch(room: Room) {
     if (open === undefined) setOpen(slots.get(n)?.group);
     else room.play(made.frames.times[n] - 1, made.frames.times[n] + 1.5);
   });
-  const call = open === undefined ? undefined : kinds[kind][open];
   return (
     <>
       <div className="on-stage choices">
-        {open !== undefined ? <button type="button" className="chip" onClick={() => setOpen(undefined)}>All sheets</button> : <>
-          <button type="button" className="chip" aria-pressed={kind === "sweep"} onClick={() => setKind("sweep")}>First look, {count(sheets.length && kinds.sweep.length || sheets.length, "sheet")}</button>
-          {kinds.closeup.length > 0 && <button type="button" className="chip" aria-pressed={kind === "closeup"} onClick={() => setKind("closeup")}>Closer look, {count(kinds.closeup.length, "sheet")}</button>}
-        </>}
-        {open !== undefined && <span className="row">
-          <button type="button" className="chip" disabled={open === 0} onClick={() => setOpen(open - 1)}>Before</button>
-          <button type="button" className="chip" disabled={open === sheets.length - 1} onClick={() => setOpen(open + 1)}>After</button></span>}
+        {open === undefined ? <span className="quiet">{count(sheets.length, "sheet")}. Tap one to open it.</span> : <>
+          <button type="button" className="chip" onClick={() => setOpen(undefined)}>All sheets</button>
+          <span className="row">
+            <button type="button" className="chip" disabled={open === 0} onClick={() => setOpen(open - 1)}>Before</button>
+            <button type="button" className="chip" disabled={open === sheets.length - 1} onClick={() => setOpen(open + 1)}>After</button></span></>}
       </div>
-      {open === undefined && made.recorded && <p className="on-stage key"><i className="ring add" />something went in<i className="ring" />something else happened</p>}
+      {open === undefined && made.recorded && <p className="on-stage key"><i className="ring add" />something went in</p>}
       {open !== undefined && (
         <div className="on-stage finding beside" style={wide ? { left: "63%", top } : { top: top + w * ratio + 14, left: 0 }} key={open}>
           <p className="quiet">{spell(sheets[open][0])} to {spell(sheets[open][sheets[open].length - 1])}</p>
-          {!call ? <p>The answers for this video were not kept.</p> : hits[open].length ? <ul className="answers">{hits[open].map((x, k) => (
-            <li key={k}><strong>{x.kind === "add" ? `${x.ingredient ?? "Something"} goes in` : x.kind === "state_change" ? x.look || "It changes" : x.kind === "heat" ? "The flame changes" : x.kind === "stir" ? "Stirring" : "Moved to another vessel"}</strong>
-              <span className="quiet">Tile{x.first_tile === x.last_tile ? ` ${x.first_tile}` : `s ${x.first_tile} to ${x.last_tile}`}{x.look && x.kind === "add" && `, ${x.look}`}. {percent(x.confidence)} sure.</span></li>
-          ))}</ul> : <p>Nothing happens here. An empty answer is a good answer.</p>}
+          {!calls.length ? <p>The answers for this video were not kept.</p> : hits[open].length ? <ul className="answers">{hits[open].map((x) => (
+            <li key={x.first + x.what}><strong>{x.what}</strong>
+              <span className="quiet">{spell(x.first)}{x.last > x.first && ` to ${spell(x.last)}`}, from {x.source} into {x.into}. {percent(x.sure)} sure.</span></li>
+          ))}</ul> : <p>Nothing lands here. An empty answer is a good answer.</p>}
         </div>
       )}
     </>
@@ -258,14 +251,11 @@ export function Remember(room: Room) {
   const { made, w, h } = room;
   const turn = useRef({ yaw: 0.5, pitch: -0.25, free: true, then: 0 });
   const [picked, pick] = useState<number>();
-  const [query, setQuery] = useState<number>();
-  const searches = useMemo(() => made.cases.flatMap((c) => c.tools).filter((t) => t.name === "search_frames"), [made]);
   const { times } = made.frames;
   const points = useMemo(() => new Map(made.map.map((p) => [nearest(times, p.t), p])), [made]);
-  const found = query === undefined ? [] : framesOf(searches[query]).map((t) => nearest(times, t));
   const scene = useMemo<Scene>(() => {
     const origin = picked === undefined ? undefined : points.get(picked);
-    const friends = origin ? origin.near.map(([t]) => nearest(times, t)) : found;
+    const friends = origin ? origin.near.map(([t]) => nearest(times, t)) : [];
     const lit = new Set(origin ? [picked!, ...friends] : friends);
     const size = Math.min(Math.max(w / 12, 46), 86);
     const spot = (n: number): Place => {
@@ -301,8 +291,8 @@ export function Remember(room: Room) {
         }
       },
     };
-  }, [made, w, h, picked, query]);
-  useAct(room, scene, (n) => { setQuery(undefined); pick(n === picked ? undefined : n); }, (dx, dy) => {
+  }, [made, w, h, picked]);
+  useAct(room, scene, (n) => pick(n === picked ? undefined : n), (dx, dy) => {
     const t = turn.current;
     t.free = false;
     t.yaw += dx * 0.007;
@@ -310,17 +300,9 @@ export function Remember(room: Room) {
   });
   const origin = picked === undefined ? undefined : points.get(picked);
   return (
-    <>
-      <div className="on-stage choices">
-        {searches.slice(0, 4).map((s, k) => (
-          <button key={k} type="button" className="chip" aria-pressed={query === k} onClick={() => { pick(undefined); setQuery(query === k ? undefined : k); }}>
-            “{String(s.input.query)}”</button>
-        ))}
-      </div>
       <p className="on-stage key">{origin ? <><b>{timecode(origin.t)}</b> looks most like {origin.near.map(([t, s]) => `${timecode(t)} (${s.toFixed(2)})`).join(", ")}
         <button type="button" className="text-link" onClick={() => room.play(origin.t - 1, origin.t + 2)}>Play it</button></>
-        : query !== undefined ? <>The agent searched for this. The frames that fit best came back.</> : "Drag to turn it. Tap a frame to see what looks like it."}</p>
-    </>
+        : "Drag to turn it. Tap a frame to see what looks like it."}</p>
   );
 }
 

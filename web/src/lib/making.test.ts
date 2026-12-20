@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { clock, fit, framesOf, hitsOf, nearest, outcome, rows, sentence } from "./making";
+import { clock, fit, hitsOf, nearest, outcome, rows, sentence, sheetsOf } from "./making";
 import type { Call, Making } from "./making";
 
 const made = JSON.parse(readFileSync("public/sample/making.json", "utf8")) as Making;
@@ -25,12 +25,16 @@ describe("how it was made", () => {
     }
   });
   it("survives an answer that was shortened", () => {
-    expect(hitsOf({ answer: '{"hits": [\n... shortened' } as Call)).toEqual([]);
-    expect(hitsOf(made.calls.find((c) => c.for === "sweep" && c.answer!.includes("add")))[0].kind).toBe("add");
+    expect(hitsOf({ answer: '{"landed": [\n... shortened' } as Call)).toEqual([]);
+    expect(hitsOf(made.calls.find((c) => c.for === "scan"))[0].what).toBe("golden liquid");
   });
-  it("reads which frames a tool gave back, and fills only known slots", () => {
-    expect(framesOf({ name: "look_at_frames", input: {}, result: "1=4.5s, 2=5.0s" })).toEqual([4.5, 5]);
-    expect(framesOf({ name: "read_transcript", input: {}, result: "wait 5.0s" })).toEqual([]);
+  it("shows a call's frames as the sheets it was shown", () => {
+    const times = Array.from({ length: 81 }, (_, k) => k / 2);
+    expect(sheetsOf(times).map((s) => s.length)).toEqual(Array(10).fill(9));
+    expect(sheetsOf(times)[1][0]).toBe(4);
+    expect(sheetsOf([0])).toEqual([[0]]);
+  });
+  it("fills only known slots", () => {
     expect(sentence("Add {item:i1} now {item:i9}.", { "item:i1": "2 tbsp ghee" }).map((p) => p.text).join("")).toBe("Add 2 tbsp ghee now {item:i9}.");
   });
   it("starts each stage when the one before it ends", () => {

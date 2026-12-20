@@ -13,72 +13,44 @@ from PIL import Image
 
 from . import sample
 from .engine import making
-from .engine.contracts import Item, RawAmount
+from .engine.audit import SLOT
+from .engine.contracts import RawAmount
 from .engine.index import FrameIndex
-from .engine.investigate import question
-from .engine.reconcile import reconcile
+from .engine.scan import ACROSS, PER_CALL
 from .media import prepare
 from .transcript import frame_name
 
 LAST = sample.SECONDS - 0.5
 
 
-def look(a: float, b: float, result: str = "") -> dict:
-    times = sorted({round((a + (b - a) * k / 8) * 2) / 2 for k in range(9)})
-    return {"name": "look_at_frames", "input": {"from_s": a, "to_s": b},
-            "result": result or ", ".join(f"{n}={t}s" for n, t in enumerate(times, 1))}
+def seconds(a: float, b: float) -> list[float]:
+    return [k / 2 for k in range(int(a * 2), int(b * 2) + 1)]
 
 
-def cases(items: list[Item]) -> list[dict]:
-    """What the agent asked for and answered, for each case the rules could not settle."""
-    script = {
-        "saffron": ([{"name": "search_frames", "input": {"query": "orange strands dropped into a pan"},
-                      "result": "112.0s, 97.0s, 68.0s"}, look(106, 119),
-                     {"name": "read_transcript", "input": {"from_s": 104, "to_s": 119},
-                      "result": "namak mat daalna thoda kesar bhi daal do"}], {"verdict": "cannot_tell", "confidence": 0.3}),
-        None: ([look(72, 77), look(73.5, 75.5)], {"verdict": "cannot_tell", "confidence": 0.4}),
-        "milk": ([look(58, 64)], {"verdict": "found", "start": 60, "end": 62, "ingredient": "milk", "confidence": 0.95}),
-        "raisin": ([look(98, 103), {"name": "list_events", "input": {"from_s": 95, "to_s": 105},
-                                    "result": "e11 add cashew 97.0-98.0s"}, look(99.5, 101.5)],
-                   {"verdict": "cannot_tell", "confidence": 0.5}),
-    }
+def scans(tl) -> list[dict]:
+    """The watcher's calls: it saw the plain pours and missed two, as happens in real kitchens."""
+    grid, step = seconds(0, LAST), PER_CALL * (ACROSS * ACROSS - 1)
+    looks = {"ghee": ("golden liquid", "spoon"), "carrot": ("orange shreds", "bowl"), "milk": ("white liquid", "jug"),
+             "sugar": ("white grains", "cup"), "cashew": ("pale nuts", "hand"), None: ("pale powder", "hand")}
     out = []
-    for i in items:
-        if question(i) and i.name in script:
-            tools, answer = script[i.name]
-            out.append({"for": "case", "item": i.name, "group": i.group, "start": i.start, "question": question(i),
-                        "tools": tools, "answer": answer})
+    for k in range(0, len(grid) - 1, step):
+        times = grid[k:k + step + 1]
+        out.append({"for": "scan", "times": times, "answer": {"landed": [
+            {"first": e.start, "last": e.end, "what": looks[e.ingredient][0], "source": looks[e.ingredient][1], "into": "steel pan",
+             "sure": e.confidence} for e in tl.events if "scan" in e.detectors and times[0] <= e.start < times[-1]]}})
     return out
 
 
+def closer(a: float, b: float, waiting: str, held: dict[float, tuple[str, str]]) -> dict:
+    tiles = [{"t": t, "held": held.get(t, ("nothing", "none"))[0], "action": held.get(t, ("nothing", "none"))[1]} for t in seconds(a, b)]
+    return {"for": "close", "times": seconds(a, b), "waiting": [waiting], "answer": {"tiles": tiles}}
+
+
 def parts(tl) -> dict[str, dict]:
-    events = [e.model_dump(mode="json") for e in tl.events]
-    grid = [float(t) for t in range(sample.SECONDS)]
-    sheets = [grid[k:k + 9] for k in range(0, len(grid) - 1, 8)]
-    sheets = [s for s in sheets if not 51 <= s[0] <= s[-1] <= 58]
-
-    def hits(times: list[float], kinds: tuple[str, ...]) -> dict:
-        found = []
-        for e in tl.events:
-            inside = [n for n, t in enumerate(times, 1) if e.start <= t <= e.end]
-            if inside and e.kind in kinds:
-                found.append({"first_tile": inside[0], "last_tile": inside[-1], "kind": e.kind, "look": e.look,
-                              "confidence": e.confidence} | ({"ingredient": e.ingredient} if e.ingredient else {}))
-        return {"hits": found}
-
-    def near(t: float) -> list[float]:
-        return [min(max(round(t * 2) / 2 + k / 2, 0), LAST) for k in range(-4, 5)]
-
-    every = ("add", "stir", "heat", "state_change", "transfer")
-    watch = [{"for": "sweep", "times": s, "answer": hits(s, every)} for s in sheets]
-    watch += [{"for": "closeup", "times": t, "answer": hits(t, ("add", "state_change"))}
-              for t in (near((e.start + e.end) / 2) for e in tl.events if e.kind == "add")]
-    spoken = {"steps": [{"id": f"s{n}", "first_word": a, "last_word": b} for n, (a, b) in enumerate(
-        [(0, 12), (13, 29), (30, 38), (39, 53), (54, len(tl.words) - 1)], 1)],
-        "mentions": [{"kind": m.kind, "first_word": m.first_word, "last_word": m.last_word, "tense": m.tense,
-                      "polarity": m.polarity} | ({"ingredient": m.ingredient} if m.ingredient else {})
-                     | ({"takes_back": m.takes_back} if m.takes_back else {}) for m in tl.mentions]}
-    first = reconcile(tl.mentions, tl.events)
+    reading = {"steps": [{"title": s.title, "start": s.start, "end": s.end, "text": SLOT.sub("…", s.text)} for s in tl.steps]}
+    looks = [closer(75.5, 88.5, "cardamom", {80.5: ("pinched fingers", "held_over"), 81.0: ("pinched fingers", "tips_in"),
+                                              81.5: ("pinched fingers", "tips_in"), 82.0: ("pinched fingers", "tips_in")}),
+             closer(98.5, 119.5, "saffron", {108.0: ("empty hand", "held_over")})]
     judged = {
         "carrot": ([21.0, 25.0, 29.0], RawAmount(visible=True, low=3, high=4, unit="cup", scale_reference="brass bowl",
                                                  confidence=0.8)),
@@ -88,47 +60,39 @@ def parts(tl) -> dict[str, dict]:
     amounts = [{"for": "amount", "item": i.id, "name": i.name, "times": judged[i.name][0],
                 "answer": judged[i.name][1].model_dump(mode="json", exclude_none=True)}
                for i in tl.items if i.name in judged]
-    amounts[0]["tools"] = [look(20, 30)]
     good = {"steps": [{"id": s.id, "text": s.text} | ({"look_for": s.look_for} if s.look_for else {}) for s in tl.steps]}
     bad = json.loads(json.dumps(good))
     sugar, cardamom = (next(i.id for i in tl.items if i.name == n) for n in ("sugar", "cardamom"))
     bad["steps"][3]["text"] = bad["steps"][3]["text"].replace(f"{{item:{sugar}}}", "half a cup of sugar")
     write = [{"for": "steps", "fix": [], "answer": bad},
              {"for": "steps", "fix": [
-                 "step s4: write amounts and times only as {item:..} or {time:..}",
+                 "step s4: write amounts and times only as {item:..} or {time:..}, and no number she did not say",
                  f"step s4: use each of these once and no other item: {[sugar, cardamom]}"], "answer": good},
              {"for": "help", "answer": sample.HELP.model_dump(mode="json", exclude_none=True)},
              {"for": "hers", "language": "Hindi", "answer": {"lines": [{"id": k, "text": a.hers} for k, a in tl.asked.items()]}}]
-    sizes = {"speech": [(5200, 1900, 9.8)], "sweep": (1900, 210, 2.4), "closeup": (1900, 150, 2.1), "case": (6400, 420, 8.6),
-             "counter": (4100, 260, 4.9), "amount": (3900, 190, 5.2), "steps": (2100, 520, 6.1), "help": (1300, 480, 5.6),
-             "hers": (700, 380, 3.9)}
-    lanes = {"vision": 8, "resolve": 4, "measure": 4}
+    sizes = {"scan": (16200, 420, 7.5), "reading": (14800, 2600, 41.0), "close": (9800, 700, 11.0), "amount": (3900, 190, 5.2),
+             "steps": (2100, 520, 6.1), "help": (1300, 480, 5.6), "hers": (700, 380, 3.9)}
 
-    def clocked(stage: str, role: str, calls: list[dict]) -> dict:
-        free = [0.0] * lanes.get(stage, 1)
+    def clocked(stage: str, role: str, calls: list[dict], together: int = 1, after: float = 0.0) -> dict:
+        free = [after] * together
         for c in calls:
-            size = sizes[c["for"]]
-            tokens_in, tokens_out, seconds = size[0] if isinstance(size, list) else size
+            tokens_in, tokens_out, took = sizes[c["for"]]
             lane = free.index(min(free))
             dear = role == "vision"
-            c |= {"role": role, "at": round(free[lane], 2), "seconds": seconds, "tokens": [tokens_in, tokens_out],
+            c |= {"role": role, "at": round(free[lane], 2), "seconds": took, "tokens": [tokens_in, tokens_out], "tools": [],
                   "cost": round((tokens_in * (3 if dear else 1) + tokens_out * (15 if dear else 5)) / 1e6, 5)}
-            c.setdefault("tools", [])
-            free[lane] += seconds
+            free[lane] += took
         tl.coverage.seconds[stage] = round(max(free), 2)
         tl.coverage.cost_usd[stage] = round(sum(c["cost"] for c in calls), 5)
         return {"calls": calls}
 
-    counter = {"for": "counter", "times": [0.0, 2.0, 4.0, 6.0, 8.0, 46.0, 82.0], "answer": {
-        "laid_out": [{"ingredient": x.name, "picture": 2, "confidence": 0.9} | (
-            {"preparation": x.preparation} if x.preparation else {}) for x in tl.laid], "tools": tl.tools}}
+    read = clocked("resolve", "vision", [{"for": "reading", "times": seconds(0, LAST)[::2], "answer": reading}])["calls"]
+    looked = clocked("resolve", "vision", looks, 3, tl.coverage.seconds["resolve"])["calls"]
+    tl.coverage.cost_usd["resolve"] = round(sum(c["cost"] for c in read + looked), 5)
+    tl.coverage.seconds["speech"] = tl.coverage.cost_usd["speech"] = 0
     return {
-        "speech": clocked("speech", "fast", [{"for": "speech", "words": [0, len(tl.words) - 1], "answer": spoken}])
-        | {"mentions": [m.model_dump(mode="json") for m in tl.mentions]},
-        "vision": clocked("vision", "fast", watch) | {"events": events},
-        "resolve": clocked("resolve", "vision", [*cases(first), counter]),
-        "measure": clocked("measure", "vision", amounts),
-        "compose": clocked("compose", "vision", write)}
+        "speech": {"calls": []}, "vision": clocked("vision", "fast", scans(tl), 5), "resolve": {"calls": read + looked},
+        "measure": clocked("measure", "vision", amounts, 4), "compose": clocked("compose", "vision", write)}
 
 
 def thumbnails(folder: Path) -> FrameIndex:

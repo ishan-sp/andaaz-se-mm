@@ -566,6 +566,7 @@
  "steps": [
   {
    "id": "s1",
+   "title": "Melt the ghee",
    "pieces": [
     {
      "text": "Melt ",
@@ -583,16 +584,24 @@
    "text": "Melt 2 tbsp ghee in a heavy pan.",
    "look_for": null,
    "heat": "low heat",
-   "start": 2.0,
-   "end": 13.3,
-   "frame": 13.3,
+   "start": 1.7,
+   "end": 13.700000000000001,
+   "frame": 13.700000000000001,
    "additions": [
     "i1"
    ],
-   "timers": []
+   "timers": [],
+   "shots": [
+    {
+     "start": 1.7,
+     "end": 13.700000000000001,
+     "caption": "Melt the ghee"
+    }
+   ]
   },
   {
    "id": "s2",
+   "title": "Fry the carrot",
    "pieces": [
     {
      "text": "Add ",
@@ -618,9 +627,9 @@
    "text": "Add about 3–4 cups carrot and stir for 5 min.",
    "look_for": "The colour turns deep.",
    "heat": null,
-   "start": 20.0,
-   "end": 41.0,
-   "frame": 41.0,
+   "start": 19.7,
+   "end": 37.5,
+   "frame": 37.5,
    "additions": [
     "i2"
    ],
@@ -629,10 +638,18 @@
      "seconds": 300,
      "label": "5 min"
     }
+   ],
+   "shots": [
+    {
+     "start": 19.7,
+     "end": 37.5,
+     "caption": "Fry the carrot"
+    }
    ]
   },
   {
    "id": "s3",
+   "title": "Simmer in milk",
    "pieces": [
     {
      "text": "Pour in ",
@@ -658,17 +675,25 @@
    "text": "Pour in 1 litre milk, then more milk, and let it thicken.",
    "look_for": null,
    "heat": null,
-   "start": 44.0,
+   "start": 43.7,
    "end": 62.0,
    "frame": 62.0,
    "additions": [
     "i3",
     "i4"
    ],
-   "timers": []
+   "timers": [],
+   "shots": [
+    {
+     "start": 43.7,
+     "end": 62.0,
+     "caption": "Simmer in milk"
+    }
+   ]
   },
   {
    "id": "s4",
+   "title": "Sweeten it",
    "pieces": [
     {
      "text": "Stir in ",
@@ -694,17 +719,25 @@
    "text": "Stir in sugar and cardamom.",
    "look_for": null,
    "heat": null,
-   "start": 66.0,
-   "end": 82.0,
-   "frame": 82.0,
+   "start": 65.7,
+   "end": 82.4,
+   "frame": 82.4,
    "additions": [
     "i5",
     "i7"
    ],
-   "timers": []
+   "timers": [],
+   "shots": [
+    {
+     "start": 65.7,
+     "end": 82.4,
+     "caption": "Sweeten it"
+    }
+   ]
   },
   {
    "id": "s5",
+   "title": "Finish with nuts and ghee",
    "pieces": [
     {
      "text": "Finish with ",
@@ -738,15 +771,27 @@
    "text": "Finish with 1 tbsp ghee, cashew (optional) and saffron.",
    "look_for": null,
    "heat": null,
-   "start": 88.0,
-   "end": 112.2,
-   "frame": 112.2,
+   "start": 87.7,
+   "end": 112.60000000000001,
+   "frame": 112.60000000000001,
    "additions": [
     "i8",
     "i9",
     "i12"
    ],
-   "timers": []
+   "timers": [],
+   "shots": [
+    {
+     "start": 87.7,
+     "end": 98.7,
+     "caption": "Finish with nuts and ghee"
+    },
+    {
+     "start": 109.3,
+     "end": 112.60000000000001,
+     "caption": "Finish with nuts and ghee"
+    }
+   ]
   }
  ],
  "chapters": [
@@ -1004,72 +1049,47 @@
   "short": {
    "cuts": [
     {
-     "start": 8.45,
-     "end": 11.5,
-     "caption": "2 tbsp ghee"
+     "start": 7.7,
+     "end": 11.7,
+     "caption": "Melt the ghee"
     },
     {
-     "start": 11.7,
-     "end": 14.100000000000001,
-     "caption": "Low heat"
+     "start": 19.7,
+     "end": 29.7,
+     "caption": "Fry the carrot"
     },
     {
-     "start": 20.45,
-     "end": 24.849999999999998,
-     "caption": "about 3–4 cups carrot"
+     "start": 43.7,
+     "end": 48.7,
+     "caption": "Simmer in milk"
     },
     {
-     "start": 27.0,
-     "end": 29.3,
-     "caption": "about 3–4 cups carrot"
+     "start": 59.3,
+     "end": 62.0,
+     "caption": "Simmer in milk"
     },
     {
-     "start": 33.7,
-     "end": 37.4,
-     "caption": "The colour turns deep."
+     "start": 65.7,
+     "end": 71.15,
+     "caption": "Sweeten it"
     },
     {
-     "start": 38.0,
-     "end": 41.0,
-     "caption": "The colour turns deep."
+     "start": 79.7,
+     "end": 82.4,
+     "caption": "Sweeten it"
     },
     {
-     "start": 44.45,
-     "end": 48.5,
-     "caption": "1 litre milk"
+     "start": 87.7,
+     "end": 98.7,
+     "caption": "Finish with nuts and ghee"
     },
     {
-     "start": 59.5,
-     "end": 62.5,
-     "caption": "milk"
-    },
-    {
-     "start": 67.5,
-     "end": 70.75,
-     "caption": "sugar"
-    },
-    {
-     "start": 80.45,
-     "end": 82.5,
-     "caption": "cardamom"
-    },
-    {
-     "start": 88.45,
-     "end": 90.5,
-     "caption": "1 tbsp ghee"
-    },
-    {
-     "start": 96.45,
-     "end": 98.5,
-     "caption": "cashew (optional)"
-    },
-    {
-     "start": 109.5,
-     "end": 112.7,
-     "caption": "saffron"
+     "start": 109.3,
+     "end": 112.60000000000001,
+     "caption": "Finish with nuts and ghee"
     }
    ],
-   "seconds": 38.5,
+   "seconds": 44.15,
    "left_out": 0
   },
   "additions": {

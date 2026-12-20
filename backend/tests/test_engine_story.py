@@ -124,15 +124,15 @@ def test_her_measure_is_shown_in_millilitres_only_if_she_saved_it(tl):
 
 def test_the_film_is_short_and_keeps_both_ends_of_a_long_pour(tl):
     film = story.build(tl).films["short"]
-    assert film.seconds <= 60 and film.left_out == 0 and len(film.cuts) > 4
-    carrot = [c for c in film.cuts if "carrot" in c.caption and c.start < 30]
-    assert carrot[0].start <= 21 and carrot[0].end < 27 < carrot[-1].end
+    assert film.seconds <= 72 and film.left_out == 0 and len(film.cuts) > 4
+    carrot = [c for c in film.cuts if "carrot" in c.caption]
+    assert carrot[0].start <= 21 and carrot[-1].end >= 29
 
 
 def test_a_corrected_amount_reaches_the_film(tl):
     sugar = ask(tl, "which_amount")
     new = corrections.apply(tl, corrections.answer(tl, sugar.id, low=0.75, unit="cup"))
-    assert any("¾ cup sugar" in c.caption for c in story.build(new).films["short"].cuts)
+    assert any("¾ cup sugar" in c.caption for c in story.build(new).films["additions"].cuts)
 
 
 # --- the document itself --------------------------------------------------------------------

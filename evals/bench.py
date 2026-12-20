@@ -15,6 +15,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 
 # Each line she speaks: (second, words, food, amount words, what a model would claim, extra)
+# The scripted reader names every food she says and points at the pour for it, unless `missed` says the watcher did not see it.
 # Each pour the camera sees: (from, to, food as the model names it, confidence)
 # truth: what really went in, with the amount she used, or None if nobody can know it.
 KITCHENS = {
@@ -36,11 +37,11 @@ KITCHENS = {
         pours=[(5, 7, "ghee", .9), (15, 17, "sugar", .9)], truth={"ghee": (2, "spoon"), "sugar": (250, "g")}),
     "She named the wrong food, then put it right": dict(
         say=[(4, "ab doodh", "milk", None, None, {}), (9, "nahi do cup dahi daala", "yogurt", "do cup", (2, 2, "cup"),
-                                                     {"takes_back": "milk", "tense": "earlier"})],
+                                                     {"corrects": "milk"})],
         pours=[(4.5, 7, "yogurt", .9)], truth={"yogurt": (2, "cup")}),
     "She forgot to say it, and adds it at the end": dict(
         say=[(4, "do chammach ghee", "ghee", "do chammach", (2, 2, "spoon"), {}),
-             (30, "maine ek cup doodh bhi daala tha", "milk", "ek cup", (1, 1, "cup"), {"tense": "afterthought"})],
+             (30, "maine ek cup doodh bhi daala tha", "milk", "ek cup", (1, 1, "cup"), {})],
         pours=[(5, 7, "ghee", .9), (18, 20, "milk", .9)], truth={"ghee": (2, "spoon"), "milk": (1, "cup")}),
     "The recording garbles the number": dict(  # she said saat (7); Transcribe was unsure and wrote saath (60)
         say=[(4, "saath badi chammach ghee", "ghee", "saath badi chammach", (60, 60, "tbsp"), {"unclear": [0]})],
@@ -50,17 +51,22 @@ KITCHENS = {
         usual={"salt": (1, 2, "tsp")}, truth={"salt": (1, "tsp")}),
     "One request about her words fails": dict(
         say=[(4, "do chammach ghee", "ghee", "do chammach", (2, 2, "spoon"), {})], pours=[(5, 7, "ghee", .9)],
-        fail={"speech": 1}, truth={"ghee": (2, "spoon")}),
+        fail={"reading": 1}, truth={"ghee": (2, "spoon")}),
     "One request about the video fails": dict(
         say=[(1, "aaj halwa banega", None, None, None, {})], pours=[(5, 7, "ghee", .9), (20, 22, "milk", .9)],
-        fail={"sweep": 1}, truth={"ghee": None, "milk": None}),
-    "She says not to add salt": dict(
+        fail={"scan": 1}, truth={"ghee": None, "milk": None}),
+    "Two pinches the watcher missed, found by the closer look": dict(
         say=[(4, "do chammach ghee", "ghee", "do chammach", (2, 2, "spoon"), {}),
-             (14, "namak mat daalna", "salt", None, None, {"polarity": "not_added"})],
-        pours=[(5, 7, "ghee", .9)], truth={"ghee": (2, "spoon")}),
+             (12, "aadha chammach haldi", "turmeric", "aadha chammach", (.5, .5, "spoon"), {}),
+             (16, "ek chammach namak", "salt", "ek chammach", (1, 1, "spoon"), {})],
+        pours=[(5, 7, "ghee", .9), (13, 14, "turmeric", .9), (17, 18, "salt", .9)], missed=["turmeric", "salt"],
+        truth={"ghee": (2, "spoon"), "turmeric": (.5, "spoon"), "salt": (1, "spoon")}),
+    "The name is lost, and only an amount is heard": dict(
+        say=[(4, "ek chammach aur nimbu", "lemon juice", "ek chammach", (1, 1, "spoon"), {})],
+        pours=[(5, 6, "lemon juice", .9)], truth={"lemon juice": None}),
     "One model imagines milk": dict(
         say=[(4, "do chammach ghee", "ghee", "do chammach", (2, 2, "spoon"), {})],
-        pours=[(5, 7, "ghee", .9), (20, 21, "milk", .8)], agent={"milk": None}, truth={"ghee": (2, "spoon")}),
+        pours=[(5, 7, "ghee", .9)], imagined=[(20, 21, "milk", .9)], truth={"ghee": (2, "spoon")}),
     "One food under two names": dict(
         say=[(4, "das kaju", "cashew", "das", (10, 10, "pieces"), {})],
         pours=[(5, 7, "cashew nuts", .9), (9, 10, "cashews", .9)], truth={"cashew": (10, "pieces")}),
@@ -70,22 +76,24 @@ KITCHENS = {
 
 def scripted(kitchen: dict, world, contracts, llm):
     """Answers as a good model would, from the script above."""
-    words, mentions = [], []
+    words, said = [], []
+    missed = kitchen.get("missed", [])
+    seen = [p for p in kitchen["pours"] if p[2] not in missed]
     for t, text, food, amount, claim, extra in kitchen["say"]:
         first, parts = len(words), text.split()
         words += [(w, t + k / 2, 0.3 if k in extra.get("unclear", ()) else 0.95) for k, w in enumerate(parts)]
         if food:
-            m = {"kind": "ingredient", "first_word": first, "last_word": len(words) - 1, "ingredient": food,
+            f = {"ingredient": food, "said_first": len(words) - 1, "said_last": len(words) - 1,
                  **{k: v for k, v in extra.items() if k != "unclear"}}
             if amount:
                 at = next(k for k in range(len(parts)) if " ".join(parts[k:]).startswith(amount))
-                m |= {"amount_first": first + at, "amount_last": first + at + len(amount.split()) - 1,
-                      "claimed_low": claim[0], "claimed_high": claim[1], "claimed_unit": claim[2]}
-            mentions.append(m)
+                f |= {"amount_first": first + at, "amount_last": first + at + len(amount.split()) - 1,
+                      "low": claim[0], "high": claim[1], "unit": claim[2]}
+            said.append((t, f))
     left = dict(kitchen.get("fail", {}))
 
     class Scripted(world.FakeModels):
-        def ask(self, role, system, prompt, schema, *, tools=(), max_tokens=0, about=None):
+        def ask(self, role, system, prompt, schema, *, tools=(), max_tokens=0, about=None, reads=0):
             kind = (about or {}).get("for")
             with self.lock:
                 self.asked.append(schema.__name__)
@@ -99,37 +107,36 @@ def scripted(kitchen: dict, world, contracts, llm):
             return schema.model_validate(answer)
 
         def reply(self, kind, prompt, tools, about):
-            if kind == "speech":
-                a, b = about["words"]
-                return {"steps": [{"id": "a", "first_word": 0, "last_word": len(words) - 1}] if a == 0 else [],
-                        "mentions": [m for m in mentions if a <= m["first_word"] and m["last_word"] <= b]}
-            if kind in ("sweep", "closeup"):
-                hits = []
-                for start, end, food, sure in kitchen["pours"]:
-                    inside = [n for n, t in enumerate(about["times"], 1) if start <= t <= end]
-                    if inside:
-                        hits.append({"first_tile": inside[0], "last_tile": inside[-1], "kind": "add", "ingredient": food,
-                                     "confidence": sure})
-                return {"hits": hits}
-            if kind == "case":
-                return self.settle(about, tools)
+            if kind == "reading":
+                foods, told = [], set()
+                for t, f in said:  # the pour nearest the words with that name; one nobody saw is left without
+                    near = [(abs(p[0] - t), n) for n, p in enumerate(seen, 1) if world.canonical(p[2]) == world.canonical(f["ingredient"])
+                            and n not in told]
+                    if near:
+                        told.add(min(near)[1])
+                        f = f | {"pour": min(near)[1]}
+                    foods.append(f)
+                foods += [{"ingredient": p[2], "pour": n} for n, p in enumerate(seen, 1) if n not in told and world.canonical(p[2]) not in
+                          {world.canonical(f["ingredient"]) for _, f in said}]
+                foods += [{"ingredient": p[2], "lands_from": p[0], "lands_to": p[1]} for p in kitchen.get("imagined", [])]
+                return {"steps": [{"title": "Cook", "start": 0, "end": 35, "first_word": 0 if words else None,
+                                   "last_word": len(words) - 1 if words else None, "foods": foods,
+                                   "text": " ".join(f"Add {{{n}}}." for n in range(1, len(foods) + 1))}]}
+            if kind == "scan":
+                return {"landed": [{"first": a, "last": b, "what": "something", "source": "bowl", "into": "pan", "sure": sure}
+                                   for a, b, _, sure in seen]}
+            if kind == "close":
+                return {"tiles": [{"t": t, "held": f"{p[2]} spoon" if p else "nothing", "action": "tips_in" if p else "none"}
+                                  for t in about["times"] for p in [next((p for p in kitchen["pours"] if p[0] <= t <= p[1]), None)]]}
             if kind == "amount":
                 return {"visible": False, "confidence": 0.3}
             if kind == "steps":
-                plan = json.loads(prompt.split("DATA\n")[1].split("\nFix these")[0])["plan"]
+                plan = json.loads(prompt.split("DATA\n")[1].split("\nFix these")[0])["steps"]
                 usual = kitchen.get("usual", {})
                 return {"steps": [{"id": p["id"], "text": " ".join([f"Add {{item:{i}}}." for i in p["items"]]) or "Stir."} for p in plan],
                         "typical": [{"item_id": i, "low": usual[n][0], "high": usual[n][1], "unit": usual[n][2]}
                                     for p in plan for i, n in p["items"].items() if n in usual]}
             raise RuntimeError("not scripted")
-
-        def settle(self, about, tools):
-            near = [p for p in kitchen["pours"] if p[0] - 3 <= about["start"] <= p[1] + 3]
-            food = next((p for p in near if world.canonical(p[2]) == world.canonical(about["item"])), near[0] if near else None)
-            tools["look_at_frames"]._tool_func(max(0, about["start"] - 2), about["start"] + 4)
-            if food is None or food[2] in kitchen.get("agent", {}):
-                return {"verdict": "not_found", "confidence": 0.9}
-            return {"verdict": "found", "ingredient": food[2], "start": food[0], "end": food[1], "confidence": 0.9}
 
     return words, Scripted()
 

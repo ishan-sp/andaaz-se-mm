@@ -64,8 +64,9 @@ def _update(table, event: dict, expression: str, names: dict, values: dict) -> N
 
 def publish(event: dict, table, files: stages.Files) -> dict:
     timeline = stages.load_timeline(files)
-    _update(table, event, "SET #s = :ready, recipe = :recipe REMOVE startPending, stage, failure", {},
-            {":ready": "READY", ":recipe": TimelineView(timeline).recipe().model_dump_json()})
+    _update(table, event, "SET #s = :ready, recipe = :recipe, version = version + :one "
+            "REMOVE startPending, stage, failure, edits, revision, editKeys", {},  # a new reading starts without old corrections
+            {":ready": "READY", ":one": 1, ":recipe": TimelineView(timeline).recipe().model_dump_json()})
     return {"status": "READY"}
 
 

@@ -7,8 +7,8 @@ from andaaz import sample
 from andaaz.contracts import Quantity, Word
 from andaaz.engine import assistant, corrections, guide, measure, questions, story
 from andaaz.engine.story import build
-from andaaz.engine.annotate import _mention
-from andaaz.engine.contracts import Event, Item, Laid, RawAmount, RawHelp, RawLines, RawMention, RawSpread
+from andaaz.engine.align import align
+from andaaz.engine.contracts import Event, Item, Laid, RawAmount, RawHelp, RawLines, RawReading
 from andaaz.engine.index import FrameIndex
 from andaaz.engine.numbers import count, kitchen, show
 from andaaz.engine.reconcile import reconcile
@@ -73,22 +73,26 @@ def test_what_she_said_is_never_rounded():
 
 # --- her way -----------------------------------------------------------------------
 
-def note(kind, text, gloss, **extra):
+def read(text, **more):
     words = [Word(i=n, text=w, start=n, end=n + 0.5, confidence=0.9) for n, w in enumerate(text.split())]
-    return _mention(RawMention(kind=kind, first_word=0, last_word=len(words) - 1, gloss=gloss, **extra), words, 60)
+    return align([RawReading.model_validate(more)], words, [], 60, 59.5)
+
+
+def tip(text, gloss):
+    return read(text, tips=[{"first_word": 0, "last_word": 1, "text": gloss}])[1]
 
 
 def test_a_tip_keeps_her_words_and_cannot_add_a_number():
-    tip = note("tip", "dheere daalna warna phat jayega", "Pour slowly or it splits.")
-    assert tip.gloss == "Pour slowly or it splits." and tip.quote.startswith("dheere")
-    assert note("tip", "dheere daalna", "Pour for 5 minutes.") is None
-    assert note("tip", "dheere daalna", None) is None
+    [kept] = tip("dheere daalna", "Pour slowly or it splits.")
+    assert kept.gloss == "Pour slowly or it splits." and kept.quote == "dheere daalna"
+    assert tip("dheere daalna", "Pour for 5 minutes.") == [] and tip("dheere daalna", " ") == []
 
 
-def test_waiting_until_hot_is_a_sign_not_a_flame():
+@pytest.mark.parametrize("heat, kept", [("until hot", None), ("low heat", "low heat"), ("Medium flame", "Medium flame")])
+def test_waiting_until_hot_is_not_a_flame(heat, kept):
     """Seen on the real clip."""
-    assert note("heat", "jab achhe se garam ho jaye", "until hot").kind == "doneness"
-    assert note("heat", "dheemi aanch par", "low heat").kind == "heat"
+    [doing], *_ = read("", steps=[{"title": "Heat", "start": 0, "end": 5, "text": "Heat the pan.", "heat": heat}])
+    assert doing.heat == kept
 
 
 @pytest.mark.parametrize("text, n", [("chaar logon ke liye", 4), ("6 people", 6), ("sab ke liye", None),
@@ -108,14 +112,10 @@ def test_the_sample_tells_everything_in_one_place(tl):
 
 # --- the counter, and kitchen help ---------------------------------------------------
 
-def test_the_counter_is_read_before_cooking_starts():
-    seen = []
-    raw = RawSpread(laid_out=[{"ingredient": "mawa", "preparation": "Crumbled", "picture": 1, "confidence": 0.9},
-                              {"ingredient": "sugar", "picture": 1, "confidence": 0.4},
-                              {"ingredient": "milk", "picture": 99, "confidence": 0.9}], tools=["Deep pan", "deep pan"])
-    laid, tools = guide.spread(lambda t: seen.append(t) or b"", [add(1, 8, 9, "ghee")], 27.5, "halwa", Fake(raw))
-    assert [(x.name, x.preparation, x.frame) for x in laid] == [("khoya", "crumbled", 0.0)] and tools == ["deep pan"]
-    assert sum(t < 8 for t in seen) == 5
+def test_only_what_was_never_used_is_left_on_the_counter():
+    *_, laid, tools = read("", unused=[{"ingredient": "mawa", "at": 3.2}, {"ingredient": "ghee", "at": 2}], tools=["Deep pan", "deep pan"],
+                           steps=[{"title": "Melt", "start": 0, "end": 9, "text": "Melt {1}.", "foods": [{"ingredient": "ghee", "lands_from": 5}]}])
+    assert [(x.name, x.frame) for x in laid] == [("khoya", 3.0)] and tools == ["deep pan"]
 
 
 def test_things_on_the_counter_are_offered_as_names(tl):
@@ -133,7 +133,6 @@ def test_kitchen_help_is_checked_and_optional(tl):
     assert made.missing is None and made.minutes_low is None and made.serves_high == 4
     assert made.problems[0].step is None and [s.ingredient for s in made.swaps] == ["ghee"]
     assert guide.kitchen_help("t", [], tl.items, [], "", Fake(RuntimeError())) is None
-    assert guide.spread(lambda t: b"", [], 10, "t", Fake(RuntimeError())) == ([], [])
 
 
 # --- one box --------------------------------------------------------------------------
@@ -148,7 +147,7 @@ def ask(tl, asked, at=50, **raw):
 @pytest.mark.parametrize("text", ["sugar was 3 spoons, not 2", "cheeni teen chammach thi", "3 spoons sugar"])
 def test_a_spoken_fix_becomes_an_edit_without_a_model(tl, text):
     r = ask(tl, text)
-    assert r.kind == "change" and (r.change.low, r.change.unit) == (3, "spoon") and r.text == "sugar: 3 spoon"
+    assert r.kind == "change" and (r.change.low, r.change.unit) == (3, "spoon") and r.text == "sugar: 3 spoons"
     fixed = corrections.apply(tl, r.change)
     assert next(i for i in fixed.items if i.name == "sugar").quantity.source == "confirmed"
 

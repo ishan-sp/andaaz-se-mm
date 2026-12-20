@@ -1,16 +1,16 @@
 """What the writer may say, and the check that it said nothing else."""
 import re
+from fractions import Fraction
 
 from pydantic import BaseModel
 
-from ..contracts import Quantity, StepSpan, Word
-from .contracts import Event, Item, Mention, RawRecipe, Timeline, WrittenStep
-from .numbers import has_number, kitchen, show
+from ..contracts import Quantity, Word
+from .align import spans, whole
+from .contracts import Doing, Event, Item, Mention, RawRecipe, RawStep, Timeline, WrittenStep
+from .numbers import figures, kitchen, show
 
 SLOT = re.compile(r"\{(item|time):([a-z]\d+)\}")
-STEP_BREAK_S = 8.0
-VERBS = {"stir": "Stir.", "heat": "Keep it on the heat.", "transfer": "Move it across as shown.",
-         "state_change": "Cook until it looks like the clip."}
+SENTENCE = re.compile(r"[^.!?]+[.!?]*\s*")
 
 
 class StepPlan(BaseModel):
@@ -24,109 +24,140 @@ class StepPlan(BaseModel):
     item_ids: list[str] = []
     time_ids: list[str] = []
     doneness: list[str] = []
-    actions: list[str] = []
+    draft: str = ""
+    title: str | None = None
+    heat: str | None = None
+    look_for: str | None = None
+    film: tuple[float, float] | None = None
+    numbers: set[Fraction] = set()
 
 
-def plan_steps(spans: list[StepSpan], words: list[Word], mentions: list[Mention], events: list[Event],
-               items: list[Item], duration: float, last_frame: float) -> list[StepPlan]:
-    """Cuts the video into steps. Items go where they happened, not where they were mentioned."""
-    plans: list[StepPlan] = []
-    if spans:
-        for s in spans:
-            plans.append(StepPlan(id="", start=min(words[s.first_word].start, duration), end=min(words[s.last_word].end, duration),
-                                  reference_frame=None,
-                                  spoken=" ".join(w.text for w in words[s.first_word:s.last_word + 1])))
-    else:
-        for e in sorted(events, key=lambda e: (e.start, e.id)):
-            if not plans or e.start - plans[-1].end > STEP_BREAK_S:
-                plans.append(StepPlan(id="", start=e.start, end=e.end, reference_frame=None))
-            plans[-1].end = max(plans[-1].end, e.end)
+def plan_steps(doings: list[Doing], words: list[Word], mentions: list[Mention], events: list[Event], items: list[Item],
+               duration: float, last_frame: float) -> list[StepPlan]:
+    """One plan per step that was read: its own part of the video, its foods, and everything she said about it."""
     live, said = [i for i in items if i.included], {m.id: m for m in mentions}
+    parts, plans = spans(doings, words, events, duration), []
+    owner = {ref: i.id for i in live for ref in (*i.mention_ids, *i.event_ids)}
+    placed: set[str] = set()
+    for n, (d, (start, end)) in enumerate(zip(doings, parts), 1):
+        refs = [next((owner[r] for r in pair if r in owner), None) for pair in d.foods]
+        mine = [i for i in dict.fromkeys(refs) if i and i not in placed]
+        placed.update(mine)
+        heard = words[d.words[0]:d.words[1] + 1] if d.words else [w for w in words if start <= w.start < end]
+        film = whole(words, d.film, start, end) if d.film else None
+        plans.append(StepPlan(
+            id=f"s{n}", start=start, end=end, reference_frame=min(end, last_frame), spoken=" ".join(w.text for w in heard),
+            item_ids=mine, time_ids=[t for t in d.times if t in said], title=d.title, heat=d.heat, look_for=d.look_for,
+            film=film if film and film[1] > film[0] else None, draft=_slots(d.text, [r if r in mine else None for r in refs]),
+            numbers=figures(" ".join(w.text for w in heard), spoken=True) - {
+                Fraction(i.quantity.low) for i in live if i.id in mine and i.quantity.source == "heard"}))
     if not plans and live:
-        plans.append(StepPlan(id="", start=min(i.start for i in live), end=max(i.end for i in live),
+        plans.append(StepPlan(id="s1", start=min(i.start for i in live), end=max(i.end for i in live),
                               reference_frame=None))
-    if not plans:
-        return []
-
-    def home(t: float) -> StepPlan:
-        return next((p for p in reversed(plans) if p.start <= t), plans[0])
-
-    for item in live:
-        p = home(item.start)
-        p.item_ids.append(item.id)
-        p.start, p.end = min(p.start, item.start), max(p.end, item.end)
-    for m in mentions:
-        if m.kind == "doneness":
-            home(m.start).doneness.append(m.quote)
-        elif m.kind == "duration" and m.heard:
-            p = home(m.start)
-            if all(said[t].heard != m.heard for t in p.time_ids):  # she often says the same time twice
-                p.time_ids.append(m.id)
-    for e in events:
-        if e.kind != "add":
-            p = home(e.start)
-            p.actions.append(e.kind)
-            later = plans.index(p) + 1  # an action may run on, but not into the picture of the next step
-            p.end = max(p.end, min(e.end, plans[later].start) if later < len(plans) else e.end)
-    for n, p in enumerate(plans, 1):
-        p.id = f"s{n}"
-        changes = [e.end for e in events if e.kind == "state_change" and p.start <= e.start <= p.end]
-        p.reference_frame = min(max(changes, default=p.end), p.end, last_frame)
+    for i in live:  # found by the agent, or said outside any step
+        if plans and i.id not in placed:
+            next((p for p in reversed(plans) if p.start <= i.start), plans[0]).item_ids.append(i.id)
     return plans
 
 
-def audit(raw: RawRecipe, plans: list[StepPlan]) -> list[str]:
+def _slots(text: str, refs: list[str | None]) -> str:
+    """The reader's {1} becomes {item:i3}. A number that points nowhere is taken out of the sentence."""
+    for n, ref in enumerate(refs, 1):
+        text = text.replace(f"{{{n}}}", f"{{item:{ref}}}" if ref else "{item:x0}")
+    return without(re.sub(r"\{\d+\}", "{item:x0}", text), {"x0"})
+
+
+def without(text: str, gone: set[str]) -> str:
+    """The same text with some foods taken out. A sentence that was only about them goes with them."""
+    out = []
+    for sentence in SENTENCE.findall(text):
+        refs = [ref for kind, ref in SLOT.findall(sentence) if kind == "item"]
+        if not gone & set(refs):
+            out.append(sentence)
+            continue
+        if set(refs) <= gone:
+            continue
+        for ref in gone & set(refs):
+            slot = re.escape(f"{{item:{ref}}}")
+            sentence = re.sub(rf",? and {slot}(?=[ ,.])|, {slot}|{slot},? and |{slot}, |{slot} ?", "", sentence, count=1)
+        out.append(sentence)
+    return "".join(out).strip()
+
+
+def faults(step: RawStep, plan: StepPlan) -> list[str]:
     problems = []
+    for field in (step.text, step.look_for or ""):
+        bare = SLOT.sub(" ", field)
+        if "{" in bare or "}" in bare or figures(bare) - plan.numbers:
+            problems.append("write amounts and times only as {item:..} or {time:..}, and no number she did not say")
+    used = SLOT.findall(step.text)
+    if sorted(ref for kind, ref in used if kind == "item") != sorted(plan.item_ids):
+        problems.append(f"use each of these once and no other item: {plan.item_ids or 'none'}")
+    if {ref for kind, ref in used if kind == "time"} - set(plan.time_ids):
+        problems.append("unknown time")
+    if SLOT.search(step.look_for or ""):
+        problems.append("look_for cannot hold placeholders")
+    if step.look_for and not plan.look_for:
+        problems.append("she gave no sign here, leave look_for empty")
+    if not step.text.strip():
+        problems.append("text is empty")
+    return [f"step {step.id}: {p}" for p in dict.fromkeys(problems)]
+
+
+def audit(raw: RawRecipe, plans: list[StepPlan]) -> list[str]:
     if [s.id for s in raw.steps] != [p.id for p in plans]:
         return [f"return exactly these step ids in this order: {', '.join(p.id for p in plans)}"]
-    for step, plan in zip(raw.steps, plans):
-        for field in (step.text, step.look_for or ""):
-            bare = SLOT.sub(" ", field)
-            if has_number(bare) or "{" in bare or "}" in bare:
-                problems.append(f"step {step.id}: write amounts and times only as {{item:..}} or {{time:..}}")
-        used = SLOT.findall(step.text)
-        items = [ref for kind, ref in used if kind == "item"]
-        if sorted(items) != sorted(plan.item_ids):
-            problems.append(f"step {step.id}: use each of these once and no other item: {plan.item_ids or 'none'}")
-        if {ref for kind, ref in used if kind == "time"} - set(plan.time_ids):
-            problems.append(f"step {step.id}: unknown time")
-        if SLOT.search(step.look_for or ""):
-            problems.append(f"step {step.id}: look_for cannot hold placeholders")
-        if step.look_for and not plan.doneness:
-            problems.append(f"step {step.id}: she gave no cue here, leave look_for empty")
-        if not step.text.strip():
-            problems.append(f"step {step.id}: text is empty")
-    return problems
+    return [problem for step, plan in zip(raw.steps, plans) for problem in faults(step, plan)]
 
 
-def plain_text(item_ids: list[str], actions: list[str] = (), time_ids: list[str] = ()) -> str:
-    """A step built by code, for when the writer fails or a correction changes the step."""
-    parts = [f"Add {{item:{i}}}." for i in item_ids] + [VERBS[a] for a in dict.fromkeys(actions) if a in VERBS]
-    parts += [f"Cook for {{time:{t}}}." for t in time_ids]
-    return " ".join(parts) or "Watch this step in the video."
+def plain_text(item_ids: list[str], time_ids: list[str] = ()) -> str:
+    """Sentences built by code, for anything the writer left out or a correction added."""
+    return " ".join([f"Add {{item:{i}}}." for i in item_ids] + [f"Cook for {{time:{t}}}." for t in time_ids])
 
 
-def fallback(plans: list[StepPlan]) -> RawRecipe:
-    return RawRecipe(steps=[{"id": p.id, "text": plain_text(p.item_ids, p.actions, p.time_ids),
-                             "look_for": " ".join(d for d in p.doneness if not has_number(d)) or None}
-                            for p in plans])
+def draft(plan: StepPlan) -> RawStep:
+    """The step as it was read, made to pass: every food once, no number she did not say."""
+    kept, seen = [], set()
+    for sentence in SENTENCE.findall(plan.draft):
+        refs = {ref for kind, ref in SLOT.findall(sentence) if kind == "item"}
+        if not figures(SLOT.sub(" ", sentence)) - plan.numbers and not refs & seen:
+            kept.append(sentence)
+            seen |= refs
+    text = " ".join([p for p in ("".join(kept).strip(), plain_text([i for i in plan.item_ids if i not in seen])) if p])
+    look = plan.look_for if plan.look_for and not figures(plan.look_for) - plan.numbers else None
+    return RawStep(id=plan.id, text=text or f"{plan.title or 'Carry on as before'}.", look_for=look)
 
 
 def written(raw: RawRecipe, plans: list[StepPlan]) -> list[WrittenStep]:
     return [WrittenStep(id=p.id, text=s.text.strip(), look_for=(s.look_for or "").strip() or None, start=p.start,
-                        end=p.end, reference_frame=p.reference_frame) for s, p in zip(raw.steps, plans)]
+                        end=p.end, reference_frame=p.reference_frame, title=p.title, heat=p.heat, film=p.film)
+            for s, p in zip(raw.steps, plans)]
 
 
 def phrase(item: Item) -> str:
-    q = item.quantity
-    amount = f"{'about ' if q.source == 'seen' else ''}{show(kitchen(q))} " if q.source != "unknown" else ""
-    return f"{amount}{item.name}{' (optional)' if item.polarity == 'optional' else ''}"
+    q = kitchen(item.quantity)
+    amount, name = "", item.name
+    if q.source != "unknown":
+        amount = f"{'about ' if q.source == 'seen' else ''}{show(q).removesuffix(' pieces')} "
+        name = several(name) if q.unit == "pieces" and q.high > 1 or q.unit != "pieces" and name.split()[-1] in COUNTED else name
+    return f"{amount}{name}{' (optional)' if item.polarity == 'optional' else ''}"
+
+
+COUNTED = {"peanut", "cashew", "almond", "raisin", "pistachio", "walnut", "pea", "lentil", "clove", "chickpea"}
+
+
+def several(name: str) -> str:
+    """4 green chillies, 10 curry leaves. Mirrored by web/src/lib/story.ts."""
+    for one, many in (("leaf", "leaves"), ("chilli", "chillies"), ("tomato", "tomatoes"), ("potato", "potatoes")):
+        if name.endswith(one):
+            return name.removesuffix(one) + many
+    return name if name.endswith("s") else f"{name}s"
 
 
 def problems(tl: Timeline) -> list[str]:
     """The promises from the plan, checked on a finished timeline."""
     out = []
-    base = tl.base_items if tl.log else tl.items
+    base, said = tl.base_items if tl.log else tl.items, figures(" ".join(w.text for w in tl.words), spoken=True)
     for ids, expected, label in (
         ([x for i in base for x in i.mention_ids], [m.id for m in tl.mentions if m.kind == "ingredient"], "mention"),
         ([x for i in base for x in i.event_ids], [e.id for e in tl.events if e.kind == "add"], "event"),
@@ -141,8 +172,8 @@ def problems(tl: Timeline) -> list[str]:
     for s in tl.steps:
         if not 0 <= s.start <= s.end <= tl.duration:
             out.append(f"{s.id}: time is outside the video")
-        if has_number(SLOT.sub(" ", f"{s.text} {s.look_for or ''}")):
-            out.append(f"{s.id}: text holds a number")
+        if figures(SLOT.sub(" ", f"{s.text} {s.look_for or ''}")) - said:
+            out.append(f"{s.id}: text holds a number she did not say")
     return out
 
 
@@ -164,6 +195,11 @@ def enforce(tl: Timeline) -> Timeline:
     for item in [*tl.items, *tl.base_items]:
         if not supported(item, tl):
             item.quantity, item.doubt = Quantity(source="unknown"), None
+    said = figures(" ".join(w.text for w in tl.words), spoken=True)
+    for s in tl.steps:  # a stray number costs its sentence, never the recipe
+        def clean(text: str) -> str:
+            return "".join(x for x in SENTENCE.findall(text) if not figures(SLOT.sub(" ", x)) - said).strip()
+        s.text, s.look_for = clean(s.text) or f"{s.title or 'Carry on as before'}.", clean(s.look_for or "") or None
     left = problems(tl)
     if left:
         raise ValueError("timeline failed its checks: " + "; ".join(left))

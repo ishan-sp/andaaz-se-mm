@@ -45,6 +45,7 @@
 .choices + .key { top: auto; left: 0; }
 .ring { width: 1.1rem; height: 0.75rem; border: 2.5px solid var(--haldi); border-radius: 3px; }
 .ring:not(.add) { margin-left: 0.8rem; }
+.rings { display: flex; align-items: center; gap: 0.45rem; }
 .ring.add { border-color: var(--carrot); }
 
 /* listen */
@@ -82,38 +83,15 @@
 .shown[aria-pressed="true"] b { color: var(--carrot); }
 .verdict { left: 0; right: 0; bottom: 0; display: grid; align-content: end; gap: 0.5rem; animation: rise 320ms var(--out); }
 .verdict > p:not(.sum) { justify-self: start; }
-.sum { display: flex; align-items: center; gap: 0.6rem; color: var(--muted); }
-.sum > span:first-child { width: 11rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sum strong { font-size: 1.25rem; color: var(--ink); }
+.sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.6rem; color: var(--muted); }
+.sum > span:first-child { color: var(--ink); font-weight: 600; }
+.sum strong { color: var(--ink); }
 .sum em { font-style: normal; }
 .sum.won em { color: var(--leaf); font-weight: 600; }
-.factor { position: relative; display: flex; justify-content: space-between; flex: 0 1 11rem; min-width: 0; padding: 0.3rem 0.7rem; border-radius: 0.6rem; overflow: hidden; background: var(--sunk); color: var(--ink); font-size: 0.9rem; white-space: nowrap; }
-.factor i { position: absolute; inset: 0 auto 0 0; background: var(--haldi); opacity: 0.55; transform-origin: left; animation: grow 700ms var(--out) backwards 200ms; }
-.factor > :not(i) { position: relative; }
 @keyframes grow { from { transform: scaleX(0); } }
 
 /* the agent */
-.asked { left: 0; padding: 1rem 1.1rem; border-radius: 1.2rem; background: var(--ink); color: var(--paper); }
-.asked .quiet { color: inherit; opacity: 0.7; }
-.asked strong { font-weight: 580; line-height: 1.3; }
-.tool { display: flex; align-items: center; padding: 0 1rem; border-radius: 1rem; background: var(--sunk); color: var(--muted); opacity: 0.62; transition: background-color 260ms, color 260ms, opacity 260ms, box-shadow 260ms; }
-.tool strong, .tool span span { display: block; line-height: 1.25; }
-.tool span span { font-size: 0.86rem; }
-.tool.used { opacity: 1; background: var(--brass-soft); color: var(--ink); }
-.tool.active { background: var(--haldi); box-shadow: 0 0 0 5px rgb(248 191 41 / 0.28); }
-.came-back { padding: 0 1.1rem; animation: rise 320ms var(--out); }
-.came-back p + p { margin-top: 0.15rem; }
 .heard { animation: rise 320ms var(--out); font-size: 1.15rem; }
-.path { left: 0; right: 0; display: flex; align-items: stretch; gap: 0.5rem; overflow-x: auto; scrollbar-width: none; padding: 3px; }
-.path li { flex: 1 0 10.5rem; max-width: 18rem; }
-.path li:last-child { flex-grow: 2; max-width: none; }
-.path button { display: flex; align-items: center; gap: 0.7rem; width: 100%; height: 100%; min-height: 64px; padding: 0.5rem 0.9rem 0.5rem 0.6rem; border-radius: 1rem; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); text-align: left; font-size: 0.92rem; line-height: 1.3; cursor: pointer; transition: background-color 200ms, box-shadow 200ms; }
-.path strong { display: block; }
-.path i { display: grid; place-content: center; flex: none; width: 1.7rem; height: 1.7rem; border-radius: 50%; background: var(--sunk); font-style: normal; font-weight: 600; }
-.path .past i { background: var(--ink); color: var(--paper); }
-.path button[aria-pressed="true"] { background: var(--brass-soft); box-shadow: inset 0 0 0 2px var(--haldi); }
-.path button.end { padding-left: 1rem; }
-.path button.end[aria-pressed="true"] { background: var(--ink); color: var(--paper); box-shadow: none; }
 
 /* measure */
 .judged { left: 0; right: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.7rem; }
@@ -213,7 +191,6 @@
   .spoken em { display: none; }
   .sum { flex-wrap: wrap; gap: 0.3rem; font-size: 0.86rem; }
   .sum > span:first-child { width: 100%; }
-  .factor { display: grid; flex: 1 1 4rem; padding-inline: 0.5rem; font-size: 0.8rem; line-height: 1.2; }
   .loop { align-items: stretch; }
   .loop .chip { padding-inline: 0.6rem; align-self: center; white-space: normal; border-radius: 1rem; line-height: 1.1; }
   .judged { grid-template-columns: 1fr; gap: 0.4rem; }

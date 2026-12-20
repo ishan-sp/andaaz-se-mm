@@ -36,6 +36,13 @@ def test_job_settings_for_a_single_language():
     assert p["LanguageCode"] == "ta-IN" and "IdentifyMultipleLanguages" not in p
 
 
+def test_a_language_that_cannot_be_mixed_is_sent_alone():
+    p = job_params("job1", "bucket", "p", "o", ["en-IN", "kn-IN"])
+    assert p["LanguageCode"] == "kn-IN" and "LanguageOptions" not in p
+    p = job_params("job1", "bucket", "p", "o", ["mr-IN", "hi-IN"])
+    assert p["IdentifyLanguage"] and "IdentifyMultipleLanguages" not in p
+
+
 @pytest.mark.parametrize("bad", [[], ["xx-XX"], ["hi-IN"] * 6])
 def test_job_settings_reject_bad_languages(bad):
     with pytest.raises(ValueError):

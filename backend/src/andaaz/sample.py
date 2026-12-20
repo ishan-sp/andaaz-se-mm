@@ -1,7 +1,7 @@
 """A made-up kitchen with every kind of ambiguity, for trying the app without a real recording."""
-from .contracts import Quantity, StepSpan, Word
+from .contracts import Quantity, Word
 from .engine import audit, questions
-from .engine.contracts import Asked, Coverage, Event, Gap, Help, Laid, Mention, RawRecipe, Timeline, Typical
+from .engine.contracts import Asked, Coverage, Doing, Event, Gap, Help, Laid, Mention, RawRecipe, Timeline, Typical
 from .engine.reconcile import reconcile
 from .engine.story import Story, build
 
@@ -59,7 +59,7 @@ def timeline() -> Timeline:
         (104, "namak mat daalna", "ingredient", "salt", "now", "not_added", None),
         (110, "thoda kesar bhi daal do", "ingredient", "saffron", "now", "added", None),
     ]
-    words, mentions, spans = [], [], []
+    words, mentions = [], []
     for n, (t, text, kind, name, tense, polarity, heard) in enumerate(speech):
         first = len(words)
         words += [Word(i=first + k, text=w, start=t + k * 0.45, end=t + k * 0.45 + 0.4, confidence=0.95)
@@ -70,19 +70,28 @@ def timeline() -> Timeline:
                                     **{"gloss" if isinstance(heard, str) else "heard": heard},
                                     takes_back="cinnamon" if name == "cardamom" else None))
     marks = [next(w.i for w in words if w.start >= t) for t in (0, 20, 44, 66, 88)]
-    spans = [StepSpan(id="x", first_word=a, last_word=b - 1) for a, b in zip(marks, [*marks[1:], len(words)])]
+    titles = ["Melt the ghee", "Fry the carrot", "Simmer in milk", "Sweeten it", "Finish with nuts and ghee"]
+    doings = [Doing(title=name, text="", start=words[a].start, end=words[b - 1].end, words=(a, b - 1), film=(f, g), heat=heat,
+                    look_for=look, foods=foods, times=[m.id for m in mentions if m.kind == "duration" and a <= m.first_word < b])
+              for name, a, b, heat, look, (f, g), foods in zip(
+                  titles, marks, [*marks[1:], len(words)], ["low heat", None, None, None, None],
+                  [None, "The colour turns deep.", None, None, None],
+                  [next((m.first_word, m.last_word) for m in mentions if m.id == ref) for ref in ("m2", "m4", "m8", "m10", "m14")],
+                  [[("m2", "e1")], [("m4", "e2")], [("m8", "e5"), (None, "e6")], [("m10", "e7"), ("m13", "e8")],
+                   [("m14", "e9"), ("m15", "e11"), ("m17", None)]])]
 
-    def event(n, kind, start, end, name=None, look="", confidence=0.95):
+    def event(n, kind, start, end, name=None, look="", confidence=0.95, by=("reading", "scan")):
         return Event(id=f"e{n}", kind=kind, start=start, end=end, ingredient=name, look=look, confidence=confidence,
-                     frames=[start, end])
+                     frames=[start, end], detectors=sorted(by))
 
     events = [
         event(1, "add", 9, 11, "ghee"), event(2, "add", 21, 29, "carrot"), event(3, "stir", 30, 40),
         event(4, "state_change", 36, 41, "carrot", "deeper orange"), event(5, "add", 45, 48, "milk"),
-        event(6, "add", 60, 62, "milk"), event(7, "add", 68, 70, "sugar"), event(8, "add", 81, 82, "cardamom"),
-        event(9, "add", 89, 90, "ghee"), event(10, "add", 74, 75, None, "pale powder", 0.7),
-        event(11, "add", 97, 98, "cashew"), event(12, "add", 100, 101, "raisin", "small and dark", 0.55),
+        event(6, "add", 60, 62, "milk"), event(7, "add", 68, 70, "sugar"), event(8, "add", 81, 82, "cardamom", confidence=0.85, by=("reading", "close")),
+        event(9, "add", 89, 90, "ghee"), event(10, "add", 74, 75, None, "pale powder", 0.7, ("scan",)),
+        event(11, "add", 97, 98, "cashew"), event(12, "add", 100, 101, "raisin", "small and dark", 0.55, ("reading",)),
     ]
+    events[7].mention_id = "m13"  # the closer look was for her words about cardamom
     items = reconcile(mentions, events)
     for i in items:
         if i.name == "carrot":
@@ -90,7 +99,7 @@ def timeline() -> Timeline:
             i.evidence_frames, i.scale_reference = [21.0, 25.0, 29.0], "brass bowl"
         if i.name == "cardamom":
             i.typical = Typical(item_id=i.id, low=0.25, high=0.5, unit="tsp")
-    plans = audit.plan_steps(spans, words, mentions, events, items, SECONDS, SECONDS - 0.5)
+    plans = audit.plan_steps(doings, words, mentions, events, items, SECONDS, SECONDS - 0.5)
     by = {(i.name, round(i.start)): i.id for i in items}
     times = plans[1].time_ids[0]
     text = [
@@ -100,8 +109,7 @@ def timeline() -> Timeline:
         f"Stir in {{item:{by['sugar', 68]}}} and {{item:{by['cardamom', 81]}}}.",
         f"Finish with {{item:{by['ghee', 89]}}}, {{item:{by['cashew', 97]}}} and {{item:{by['saffron', 110]}}}.",
     ]
-    look = [None, "The colour turns deep.", None, None, None]
-    raw = RawRecipe(steps=[{"id": p.id, "text": t, "look_for": c} for p, t, c in zip(plans, text, look)])
+    raw = RawRecipe(steps=[{"id": p.id, "text": t, "look_for": p.look_for} for p, t in zip(plans, text)])
     assert not audit.audit(raw, plans), audit.audit(raw, plans)
     asks, names = questions.build(items, events, LAID), {i.id: i.name for i in items}
     return audit.enforce(Timeline(

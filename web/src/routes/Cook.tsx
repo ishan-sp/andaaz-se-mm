@@ -6,7 +6,7 @@ import { PanPicture } from "../components/Pan";
 import { PhotoCoach } from "../components/CookTools";
 import { fixtureEnabled, isSample } from "../lib/api";
 import { actionFor, flameFor, pictureOf, toneFor } from "../lib/pantry";
-import { amountOf, captionsAt, filmStep, lineAt, sourceOf, stepCuts, timecode } from "../lib/story";
+import { called, captionsAt, filmStep, instruction, lineAt, sourceOf, stepCuts, timecode } from "../lib/story";
 import type { Cut, Story, StoryStep } from "../lib/story";
 
 interface Timer { id: number; label: string; ends: number }
@@ -135,7 +135,7 @@ export function Cook({ id, story, onExpired, onAsk }: { id: string; story: Story
       {timers.length > 0 && <div className="guide-timers">
         {timers.map((t) => <RunningTimer key={t.id} timer={t} onStop={() => setTimers((all) => all.filter((x) => x.id !== t.id))} />)}</div>}
       {step ? (
-        <Step key={step.id} id={id} story={story} step={step} number={index + 1} scale={scale} auto={auto} heading={heading} now={now}
+        <Step id={id} story={story} step={step} number={index + 1} scale={scale} auto={auto} heading={heading} now={now}
           onExpired={onExpired} onTimer={start} onAuto={(on) => put({ auto: on ? 1 : 0 })}
           onGo={(n) => put({ step: n })} />
       ) : (
@@ -171,13 +171,18 @@ function Step({ id, story, step, number, scale, auto, heading, now, onExpired, o
 }) {
   const count = story.steps.length;
   const short = stepCuts(story, step);
-  const [clip, setClip] = useState<{ cuts: Cut[]; run: number; aside?: boolean }>({ cuts: short, run: 0 });
+  const [clip, setClip] = useState<{ cuts: Cut[]; run: number; aside?: boolean; step: string }>({ cuts: short, run: 0, step: step.id });
   const [t, setT] = useState(short[0].start);
   const [ended, setEnded] = useState(false);
+  if (clip.step !== step.id) { // the same player goes on, so one step flows into the next without a black frame
+    setClip({ cuts: short, run: clip.run + 1, step: step.id });
+    setT(short[0].start);
+    setEnded(false);
+  }
   useEffect(() => { now.current = t; }, [now, t]);
   const whole = { start: Math.min(step.start, short[0].start), end: Math.max(step.end, short.at(-1)!.end), caption: "" };
   const saved = whole.end - whole.start - short.reduce((sum, c) => sum + c.end - c.start, 0);
-  const watch = (cuts: Cut[], aside = false) => { setEnded(false); setClip((c) => ({ cuts, run: c.run + 1, aside })); };
+  const watch = (cuts: Cut[], aside = false) => { setEnded(false); setClip((c) => ({ cuts, run: c.run + 1, aside, step: step.id })); };
 
   const additions = step.additions.map((a) => story.additions.find((x) => x.id === a)).filter((a) => a !== undefined);
   const going = story.media.video ? captionsAt(story, t).find((a) => step.additions.includes(a.id)) : undefined;
@@ -190,16 +195,13 @@ function Step({ id, story, step, number, scale, auto, heading, now, onExpired, o
   const cooks = (s: StoryStep) => s.heat !== null || /\b(heat|melt|fry|roast|saut|boil|simmer|cook|brown|temper)/i.test(s.text);
   const lights = story.steps.find(cooks) === step;
   const tips = story.tips.filter((x) => x.step_id === step.id);
-  const text = step.pieces.map((p) => {
-    const a = p.addition && story.additions.find((x) => x.id === p.addition);
-    return a && a.amount && scale !== 1 ? `${amountOf(a, scale)} ${a.name}` : p.text;
-  }).join("");
-  const name = (a: (typeof additions)[number]) => a.amount ? `${amountOf(a, scale)} ${a.name}` : a.name ?? "something";
+  const text = instruction(story, step, scale);
+  const name = (a: (typeof additions)[number]) => called(a, scale);
 
   return (
     <>
       {story.media.video && (
-        <GuideVideo key={clip.run} src={story.media.video} cuts={clip.cuts} onTime={setT} onExpired={onExpired}
+        <GuideVideo src={story.media.video} cuts={clip.cuts} run={clip.run} onTime={setT} onExpired={onExpired}
           onEnd={() => {
             if (auto && !clip.aside) onGo(number + 1);
             else setEnded(true);
@@ -265,18 +267,33 @@ function Step({ id, story, step, number, scale, auto, heading, now, onExpired, o
   );
 }
 
-/** Plays a list of cuts as if they were one clip. */
-function GuideVideo({ src, cuts, onTime, onEnd, onExpired, children }: {
+const FADE_S = 0.35;
+
+/**
+ * Plays a list of cuts as if they were one film. Two players are stacked: while one plays, the other waits at the start of
+ * the next cut, and they cross-fade. A browser that refuses the second player gets a plain cut instead.
+ */
+function GuideVideo({ src, cuts, run, onTime, onEnd, onExpired, children }: {
   src: string;
   cuts: Cut[];
+  /** Changes when something new should play. */
+  run: number;
   onTime: (t: number) => void;
   onEnd: () => void;
   onExpired: () => Promise<void>;
   children: React.ReactNode;
 }) {
-  const video = useRef<HTMLVideoElement>(null);
+  const one = useRef<HTMLVideoElement>(null);
+  const two = useRef<HTMLVideoElement>(null);
+  const [front, setFront] = useState(0);
+  const shown = useRef(0);
+  const video = () => (shown.current ? two : one).current!;
+  const spare = () => (shown.current ? one : two).current;
+  const list = useRef(cuts);
   const place = useRef(0);
   const at = useRef(cuts[0].start);
+  const ready = useRef(false);
+  const fading = useRef(0);
   const retried = useRef(false);
   const [playing, setPlaying] = useState(false);
   const [problem, setProblem] = useState("");
@@ -289,23 +306,64 @@ function GuideVideo({ src, cuts, onTime, onEnd, onExpired, children }: {
   tell.current = { onTime, onEnd };
 
   const play = () => {
-    const element = video.current!;
+    const element = video();
     if (done.current) {
       done.current = false;
       place.current = 0;
-      element.currentTime = cuts[0].start;
+      element.currentTime = list.current[0].start;
     }
     element.play().catch((cause: unknown) => { // browsers may refuse sound until the page is touched: the play button stays
       if (cause instanceof DOMException && cause.name === "NotAllowedError") setPlaying(false);
     });
   };
 
+  /** Parks the hidden player where the film goes next. */
+  const prepareNext = () => {
+    const next = list.current[place.current + 1];
+    const waiting = spare();
+    if (next && waiting && waiting.readyState >= 1) waiting.currentTime = next.start;
+  };
+
+  /** Goes to another moment: fades if the hidden player is there already, or else jumps. */
+  const go = (time: number) => {
+    const from = video();
+    const to = spare();
+    clearInterval(fading.current);
+    if (!to || to.readyState < 3 || to.seeking || Math.abs(to.currentTime - time) > 0.2) {
+      from.volume = 1;
+      from.currentTime = time;
+      prepareNext();
+      return;
+    }
+    to.muted = from.muted;
+    to.playbackRate = from.playbackRate;
+    to.volume = 0;
+    to.play().then(() => {
+      shown.current = 1 - shown.current;
+      setFront(shown.current);
+      const began = performance.now();
+      fading.current = window.setInterval(() => {
+        const share = Math.min(1, (performance.now() - began) / (FADE_S * 1000));
+        to.volume = share;
+        from.volume = 1 - share;
+        if (share === 1) {
+          clearInterval(fading.current);
+          from.pause();
+          from.volume = 1;
+          prepareNext();
+        }
+      }, 30);
+    }, () => { to.volume = 1; from.currentTime = time; });
+  };
+
   // One line for the whole step, though it is made of several cuts.
   const length = cuts.reduce((sum, c) => sum + c.end - c.start, 0);
   const show = (t: number) => {
-    const before = cuts.slice(0, place.current).reduce((sum, c) => sum + c.end - c.start, 0);
-    const c = cuts[place.current];
-    if (fill.current) fill.current.style.transform = `scaleX(${Math.min(1, (before + Math.min(Math.max(t - c.start, 0), c.end - c.start)) / length)})`;
+    const all = list.current;
+    const before = all.slice(0, place.current).reduce((sum, c) => sum + c.end - c.start, 0);
+    const c = all[place.current];
+    const whole = all.reduce((sum, x) => sum + x.end - x.start, 0);
+    if (fill.current) fill.current.style.transform = `scaleX(${Math.min(1, (before + Math.min(Math.max(t - c.start, 0), c.end - c.start)) / whole)})`;
   };
   function jump(share: number) {
     let left = Math.min(Math.max(share, 0), 0.99) * length;
@@ -313,54 +371,89 @@ function GuideVideo({ src, cuts, onTime, onEnd, onExpired, children }: {
     place.current = Math.max(n, 0);
     done.current = false;
     const c = cuts[place.current];
-    video.current!.currentTime = c.end + left;
+    video().currentTime = c.end + left;
     show(c.end + left);
-    void video.current!.play().catch(() => {});
+    prepareNext();
+    void video().play().catch(() => {});
   }
+
+  useEffect(() => {
+    list.current = cuts;
+    place.current = 0;
+    done.current = false;
+    const start = cuts[0].start;
+    at.current = start;
+    if (!ready.current) return;
+    const element = video();
+    const flows = Math.abs(element.currentTime - start) < 0.6; // the next step begins where this one ended
+    if (!flows) { clearInterval(fading.current); element.volume = 1; element.currentTime = start; }
+    show(flows ? element.currentTime : start);
+    prepareNext();
+    play();
+  }, [run]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!playing) return;
     let frame = 0;
     const tick = () => {
-      const element = video.current;
-      if (element && !element.seeking) {
-        at.current = element.currentTime;
-        tell.current.onTime(element.currentTime);
-        show(element.currentTime);
-        const next = element.ended ? undefined : filmStep(cuts, place.current, element.currentTime);
-        if (!next) {
+      const element = video();
+      if (!element) return;
+      if (!element.seeking) {
+        const t = element.currentTime;
+        at.current = t;
+        tell.current.onTime(t);
+        show(t);
+        const all = list.current;
+        const next = all[place.current + 1];
+        // A touch early, so that the fade is over when the cut is.
+        const joined = next && next.start - all[place.current].end < 0.1;
+        const step = element.ended ? undefined : filmStep(all, place.current, joined || !next ? t : t + FADE_S * 0.6);
+        if (!step) {
           done.current = true;
           element.pause();
           tell.current.onEnd();
           return;
         }
-        if (next.jump !== undefined) {
-          place.current = next.index;
-          element.currentTime = next.jump;
+        if (step.jump !== undefined) {
+          place.current = step.index;
+          if (joined) prepareNext();
+          else go(step.jump);
         }
       }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [playing, cuts]);
+  }, [playing, run]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => clearInterval(fading.current), []);
+
+  const fail = () => {
+    if (retried.current) { setProblem("The video couldn’t be loaded. The steps still work without it."); return; }
+    retried.current = true; // links last 15 minutes
+    ready.current = false;
+    onExpired().then(() => video()?.load(), () => setProblem("The video couldn’t be loaded. The steps still work without it."));
+  };
 
   return (
     <div className="guide-video" ref={frame}>
-      <video ref={video} src={src} playsInline preload="auto" aria-label="Her cooking, this step"
-        onClick={() => video.current?.paused ? play() : video.current?.pause()}
-        onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
-        onLoadedMetadata={() => { video.current!.currentTime = at.current; play(); }}
-        onError={() => {
-          if (retried.current) { setProblem("The video couldn’t be loaded. The steps still work without it."); return; }
-          retried.current = true; // links last 15 minutes
-          onExpired().then(() => video.current?.load(), () => setProblem("The video couldn’t be loaded. The steps still work without it."));
-        }} />
+      {[one, two].map((ref, n) => (
+        <video key={n} ref={ref} src={src} playsInline preload="auto" className={front === n ? "front" : "behind"}
+          aria-label={front === n ? "Her cooking, this step" : undefined} aria-hidden={front !== n || undefined}
+          onClick={() => video().paused ? play() : video().pause()}
+          onPlay={() => setPlaying(true)} onPause={(event) => { if (event.currentTarget === video()) setPlaying(false); }}
+          onLoadedMetadata={(event) => {
+            if (event.currentTarget !== video()) { prepareNext(); return; }
+            ready.current = true;
+            event.currentTarget.currentTime = at.current;
+            play();
+          }}
+          onError={() => { if (shown.current === n) fail(); }} />
+      ))}
       {!playing && !done.current && !problem && <button type="button" className="big-play" aria-label="Play this step" onClick={play}><Icon name="play" size={30} /></button>}
       {problem && <p className="stage-note" role="alert">{problem}</p>}
       {children}
       <div className={`bar ${playing ? "" : "resting"}`}>
-        <button type="button" className="bar-button" aria-label={playing ? "Pause" : "Play"} onClick={() => playing ? video.current?.pause() : play()}><Icon name={playing ? "pause" : "play"} size={22} /></button>
+        <button type="button" className="bar-button" aria-label={playing ? "Pause" : "Play"} onClick={() => playing ? video().pause() : play()}><Icon name={playing ? "pause" : "play"} size={22} /></button>
         <div className="bar-line" role="presentation" onPointerDown={(event) => {
           const box = event.currentTarget.getBoundingClientRect();
           jump((event.clientX - box.left) / box.width);
@@ -368,9 +461,9 @@ function GuideVideo({ src, cuts, onTime, onEnd, onExpired, children }: {
         <button type="button" className="bar-button tabular-nums" aria-label={`Speed ${speed}`} onClick={() => {
           const next = speed === 1 ? 0.5 : speed === 0.5 ? 1.5 : 1;
           setSpeed(next);
-          video.current!.playbackRate = next;
+          video().playbackRate = next;
         }}>{speed}×</button>
-        <button type="button" className="bar-button" aria-label={muted ? "Turn sound on" : "Turn sound off"} onClick={() => { video.current!.muted = !muted; setMuted(!muted); }}><Icon name={muted ? "mute" : "sound"} /></button>
+        <button type="button" className="bar-button" aria-label={muted ? "Turn sound on" : "Turn sound off"} onClick={() => { video().muted = !muted; setMuted(!muted); }}><Icon name={muted ? "mute" : "sound"} /></button>
         <button type="button" className="bar-button" aria-label="Full screen" onClick={() => void (document.fullscreenElement ? document.exitFullscreen() : frame.current?.requestFullscreen?.())}><Icon name="expand" /></button>
       </div>
     </div>

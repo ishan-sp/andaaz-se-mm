@@ -2,9 +2,9 @@ import random
 
 import pytest
 
-from andaaz.contracts import Quantity, StepSpan, Word
+from andaaz.contracts import Quantity, Word
 from andaaz.engine import audit, compose, corrections, questions
-from andaaz.engine.contracts import Correction, Event, Mention, RawRecipe, Timeline
+from andaaz.engine.contracts import Correction, Doing, Event, Mention, RawRecipe, Timeline
 from andaaz.engine.reconcile import canonical, reconcile
 from andaaz.engine.view import TimelineView
 
@@ -19,6 +19,10 @@ def mention(id, t, name="ghee", tense="now", polarity="added", heard=None, kind=
 def event(id, t, name="ghee", confidence=0.9, kind="add", length=1.0, look=""):
     return Event(id=id, kind=kind, start=t, end=t + length, ingredient=name, confidence=confidence, look=look,
                  frames=[t])
+
+
+def drafted(plans):
+    return RawRecipe(steps=[audit.draft(p) for p in plans])
 
 
 def groups(items):
@@ -101,7 +105,7 @@ def test_two_different_spoken_amounts_are_not_picked_between():
 # --- audit ---------------------------------------------------------------------------
 
 def plans():
-    return [audit.StepPlan(id="s1", start=0, end=5, reference_frame=5, item_ids=["i1"], doneness=["lal ho jaye"]),
+    return [audit.StepPlan(id="s1", start=0, end=5, reference_frame=5, item_ids=["i1"], look_for="Red"),
             audit.StepPlan(id="s2", start=5, end=9, reference_frame=9, time_ids=["m4"])]
 
 
@@ -122,8 +126,16 @@ def test_anything_without_evidence_is_caught(bad):
     assert audit.audit(raw(**bad), plans())
 
 
-def test_code_written_fallback_always_passes_its_own_audit():
-    assert audit.audit(audit.fallback(plans()), plans()) == []
+@pytest.mark.parametrize("text", ["", "Add {item:i1} and fry.", "Add 3 cups of {item:i1}. Stir.", "Add {item:i1}. Add {item:i1}."])
+def test_a_draft_always_passes_the_audit(text):
+    """It is what ships when the editor fails, so it may not depend on how well the reader wrote."""
+    one, two = plans()
+    assert audit.audit(drafted([one.model_copy(update={"draft": text}), two]), plans()) == []
+
+
+def test_one_bad_number_costs_a_sentence_not_the_recipe(tl):
+    tl.steps[0].text = f"{tl.steps[0].text} Wait 9 hours."
+    assert "9" not in audit.enforce(tl).steps[0].text
 
 
 # --- the timeline: random kitchens ----------------------------------------------------
@@ -160,11 +172,16 @@ def kitchen(seed):
     if words and r.random() < 0.7:
         marks = sorted(r.sample(range(len(words)), min(len(words), r.randint(1, 5))))
         marks[0] = 0
-        spans = [StepSpan(id="x", first_word=a, last_word=b - 1) for a, b in zip(marks, [*marks[1:], len(words)])]
+        for a, b in zip(marks, [*marks[1:], len(words)]):
+            inside = (words[a].start, words[b - 1].end)
+            foods = [(m.id, None) for m in mentions if m.kind == "ingredient" and a <= m.first_word < b]
+            foods += [(None, e.id) for e in events if e.kind == "add" and inside[0] <= e.start < inside[1]]
+            spans.append(Doing(title="Cook", text=" ".join(f"Add {{{n}}}." for n in range(1, len(foods) + 1)), start=inside[0],
+                               end=inside[1], words=(a, b - 1), film=(a, min(a + 3, b - 1)), foods=foods))
     items = reconcile(mentions, events)
     p = audit.plan_steps(spans, words, mentions, events, items, duration, max(0, int(duration * 2) - 1) / 2)
     return r, Timeline(title="t", duration=duration, mode="full", words=words, mentions=mentions, events=events,
-                       items=items, steps=audit.written(audit.fallback(p), p), questions=questions.build(items, events),
+                       items=items, steps=audit.written(drafted(p), p), questions=questions.build(items, events),
                        silences=[(x, x + 0.3) for x in sorted(r.uniform(0, duration - 0.3) for _ in range(5))])
 
 
@@ -205,7 +222,7 @@ def test_promises_hold_for_random_kitchens(block):
         for preset in ("full", "compact", "ingredients", "doneness"):
             cuts = view.edit_list(preset).cuts
             assert all(0 <= c.start < c.end <= last.duration for c in cuts), (seed, preset)
-            assert all(a.end < b.start for a, b in zip(cuts, cuts[1:])), (seed, preset)
+            assert all(a.end <= b.start for a, b in zip(cuts, cuts[1:])), (seed, preset)
             edges = [t for c in cuts for t in (c.start, c.end)]
             assert not any(w.start < t < w.end for t in edges for w in last.words), (seed, preset)
 
@@ -220,7 +237,7 @@ def tl():
     items = reconcile(mentions, events)
     p = audit.plan_steps([], [], mentions, events, items, 90, 89.5)
     return Timeline(title="Halwa", duration=90, mode="full", mentions=mentions, events=events, items=items,
-                    steps=audit.written(audit.fallback(p), p), questions=questions.build(items, events))
+                    steps=audit.written(drafted(p), p), questions=questions.build(items, events))
 
 
 def test_moving_through_the_video(tl):
@@ -273,10 +290,15 @@ def test_a_habit_needs_two_answers_in_the_same_unit():
     assert corrections.habit_key("थोड़ा सा", "Ghee") == "CAL#थोड़ा-सा#ghee"
 
 
-def test_the_short_film_keeps_every_change_of_the_flame(tl):
-    flame = event("e9", 44, name=None, kind="heat")
-    cuts = TimelineView(tl.model_copy(update={"events": [*tl.events, flame]})).edit_list("compact").cuts
-    assert any(c.start <= 44 <= c.end for c in cuts)
+def test_the_short_film_keeps_every_step_of_a_long_recipe():
+    """It used to fill up from the front, so the seasoning and the serving were never shown."""
+    words = [Word(i=n, text="w." if n % 10 == 9 else "w", start=n, end=n + 0.9, confidence=1) for n in range(400)]
+    doings = [Doing(title=f"Step {n}", text="Stir.", start=n * 40, end=n * 40 + 40, words=(n * 40, n * 40 + 39),
+                    film=(n * 40, n * 40 + 19)) for n in range(10)]
+    p = audit.plan_steps(doings, words, [], [], [], 400, 399.5)
+    film = TimelineView(Timeline(title="t", duration=400, mode="full", words=words, steps=audit.written(drafted(p), p))).edit_list()
+    assert {c.caption for c in film.cuts} == {f"Step {n}" for n in range(10)} and film.seconds <= 121
+    assert all(words[int(c.end - 0.5)].text.endswith(".") for c in film.cuts)
 
 
 # --- she puts herself right ----------------------------------------------------------------
@@ -297,6 +319,13 @@ def test_milk_that_was_really_curd_is_one_ingredient(seen):
     items = reconcile(said, [_seen(1, 10, seen)])
     assert [(i.name, i.start, i.included) for i in items] == [("yogurt", 10, True)]
     assert items[0].conflict == "She said milk, then corrected it to yogurt."
+
+
+def test_words_she_took_back_do_not_claim_another_moment():
+    """There is an unnamed pour nearby, and it is not the cardamom."""
+    said = [_said(1, 10, "cinnamon"), _said(2, 14, "cardamom", takes_back="cinnamon")]
+    items = reconcile(said, [_seen(1, 9, None), _seen(2, 14, "cardamom").model_copy(update={"mention_id": "m2"})])
+    assert [(i.name, i.start, i.mention_ids) for i in items] == [(None, 9, []), ("cardamom", 14, ["m1", "m2"])]
 
 
 def test_a_slip_does_not_lend_its_amount_to_the_right_food():

@@ -15,7 +15,7 @@ import { ViewSwitch } from "../components/ViewSwitch";
 import { deleteRecipe, fixtureEnabled, getRecipe, isSample, sampleRecipeId, startRecipe } from "../lib/api";
 import type { ProcessingStage, RecipeState } from "../lib/api";
 import { toneFor } from "../lib/pantry";
-import { shoppingList, showAmount, showTotal, sourceOf, timecode } from "../lib/story";
+import { instruction, shoppingList, showAmount, showTotal, sourceOf, timecode } from "../lib/story";
 import type { IngredientLine, Story } from "../lib/story";
 import { useStory } from "../lib/useStory";
 import type { StoryControls } from "../lib/useStory";
@@ -152,8 +152,8 @@ function Recipe({ id, story, controls }: { id: string; story: Story; controls: S
         <p className="notice"><strong>{glance.covers === "stops_early" ? "The video stops before the dish is done."
           : "The video starts after she began."}</strong> {glance.missing}</p>
       )}
-      {story.read_only && <div className="notice row between"><p>{story.read_only}</p>{story.reread && <ReadAgain id={id} />}</div>}
-      {story.notes.map((note) => <p className="notice" key={note}>{note}</p>)}
+      {(story.read_only || story.reread) && <div className="notice row between"><p>{story.read_only ?? story.notes[0]}</p>
+        {story.reread && <ReadAgain id={id} />}</div>}
 
       <section className="needs" aria-labelledby="needs-title">
         <div className="row between">
@@ -189,16 +189,26 @@ function Recipe({ id, story, controls }: { id: string; story: Story; controls: S
             );
           })}
         </ul>
-        {story.waiting.length > 0 && <p className="counter-note">Also on her counter: <strong>{story.waiting.map((w) => w.name).join(", ")}</strong>.
-          We never saw {story.waiting.length === 1 ? "it" : "them"} go in. {video && !story.read_only && <Link to={`/recipes/${id}/video`}>Did {story.waiting.length === 1 ? "it" : "they"}?</Link>}</p>}
         {story.tools.length > 0 && <p className="counter-note">You’ll use: {story.tools.join(", ")}.</p>}
-        {story.steps.length > 0 && <div className="start-bar no-print"><span>Got everything?</span>
-          <Link className="button primary large" viewTransition to={cook()}>Start cooking <Icon name="arrow" /></Link></div>}
-        <details className="all-steps">
-          <summary>Read all {story.steps.length} steps first</summary>
-          <ol>{story.steps.map((s) => <li key={s.id}>{s.text}</li>)}</ol>
-        </details>
       </section>
+
+      {story.steps.length > 0 && <section className="method" aria-labelledby="method-title">
+        <h2 id="method-title">Method</h2>
+        <ol>{story.steps.map((s, n) => (
+          <li key={s.id}>
+            <span className="method-number tabular-nums" aria-hidden="true">{n + 1}</span>
+            <div>
+              {s.title && <h3>{s.title}</h3>}
+              <p>{instruction(story, s, scale)}</p>
+              {s.heat && <p className="method-note"><strong>Flame:</strong> {s.heat}</p>}
+              {s.look_for && <p className="method-note"><strong>Ready when:</strong> {s.look_for}</p>}
+              {video && <Link className="clip-button no-print" to={`${cook()}&step=${n + 1}`}><Icon name="play" size={12} /> Watch this step</Link>}
+            </div>
+          </li>
+        ))}</ol>
+        <div className="start-bar no-print"><span>Got everything?</span>
+          <Link className="button primary large" viewTransition to={cook()}>Start cooking <Icon name="arrow" /></Link></div>
+      </section>}
 
       <footer className="recipe-more no-print">
         {video && <Link viewTransition to={`/recipes/${id}/video`}><Icon name="film" /> Watch the uncut video</Link>}
@@ -255,7 +265,7 @@ function Cooking({ id, story, controls }: { id: string; story: Story; controls: 
   const close = () => { setAsking(undefined); setText(""); setClip(undefined); };
   return (
     <>
-      <Cook id={id} story={story} onExpired={controls.refreshLinks} onAsk={(at) => { document.querySelector("video")?.pause(); setAsking(at); }} />
+      <Cook id={id} story={story} onExpired={controls.refreshLinks} onAsk={(at) => { document.querySelector<HTMLVideoElement>("video.front")?.pause(); setAsking(at); }} />
       {asking !== undefined && (
         <Sheet title="Ask while you cook" notice={<Toast controls={controls} />} onClose={close}>
           <OneBox id={id} story={story} text={text} onText={setText} now={() => asking} saving={controls.saving} onChange={controls.change}

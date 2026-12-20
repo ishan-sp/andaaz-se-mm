@@ -22,7 +22,7 @@ def _table(rows: dict) -> dict:
 
 # One line per language family: English, Hindi and Marathi, Bengali, Gujarati, Punjabi, Tamil, Telugu, Kannada, Malayalam.
 ONES = _table({
-    1: "one ek एक वन এক એક ਇੱਕ ਇਕ ஒரு ஒன்று ஒண்ணு ఒక ఒకటి ಒಂದು ഒരു ഒന്ന്",
+    1: "one ek एक वन ओने এক એક ਇੱਕ ਇਕ ஒரு ஒன்று ஒண்ணு ఒక ఒకటి ಒಂದು ഒരു ഒന്ന്",
     2: "two do दो दोन टू দুই দু দুটো બે ਦੋ இரண்டு ரெண்டு రెండు ಎರಡು രണ്ട് രണ്ടു",
     3: "three teen तीन थ्री তিন ત્રણ ਤਿੰਨ மூன்று மூணு మూడు ಮೂರು മൂന്ന് മൂന്നു",
     4: "four char chaar चार फोर চার ચાર ਚਾਰ நான்கு நாலு నాలుగు ನಾಲ್ಕು നാല് നാലു",
@@ -79,6 +79,7 @@ UNITS = _table({
 SIZES = _table({
     "tbsp": "table badi bada bade big large बड़ी बड़ा बड़े टेबल मोठा मोठे मोठी বড় টেবিল મોટી મોટા મોટો ટેબલ ਵੱਡਾ ਵੱਡੇ ਵੱਡੀ ਟੇਬਲ பெரிய டேபிள் పెద్ద టేబుల్ ದೊಡ್ಡ ಟೇಬಲ್ വലിയ ടേബിൾ",
     "tsp": "tea chhoti choti chhota small छोटी छोटा छोटे टी लहान ছোট ছোটো চা টি નાની નાનો નાના ટી ਛੋਟਾ ਛੋਟੇ ਛੋਟੀ ਟੀ சின்ன சிறிய டீ చిన్న టీ ಸಣ್ಣ ಚಿಕ್ಕ ಟೀ ചെറിയ ടീ"})
+OVER = _table({4: "fourth fourths quarter quarters फोर्थ फ़ोर्थ क्वार्टर", 3: "third thirds थर्ड", 8: "eighth eighths"})
 JOINERS = {_norm(w) for w in "a an the of ka ki ke का की के se से to or ya या and aur ते থেকে થી ਤੋਂ முதல் నుంచి నుండి മുതൽ".split()}
 AND = {_norm(w) for w in "and aur और".split()}
 # "One" in these languages is also "a", so it only counts with a unit: "ஒரு கப்" is one cup, "ஒரு வெங்காயம்" may be any onion.
@@ -115,6 +116,8 @@ def _number(toks: list[str], i: int) -> tuple[Fraction, int] | None:
         if shift != Fraction(1, 2) and toks[i] in UNITS:  # sava cup is 1.25 cups
             return 1 + shift, i
     value = _digits(toks[i])
+    if value is None and i + 1 < len(toks) and toks[i + 1] in OVER and toks[i] in ONES:  # one fourth, three quarters
+        return Fraction(ONES[toks[i]], OVER[toks[i + 1]]) + (shift or 0), i + 2
     if value is None:
         value = PARTS.get(toks[i], ONES.get(toks[i]))
     if value is None:
@@ -193,6 +196,14 @@ def parse_amount(text: str, *, before: str = "") -> Quantity | None:
     return Quantity(source="heard", low=float(low), high=float(high), unit=unit)
 
 
+CONJUNCTIONS = frozenset(_norm(w) for w in "and plus aur और व एवं तथा आणि আর এবং અને ਅਤੇ ਤੇ மற்றும் మరియు ಮತ್ತು ഉം".split())
+
+
+def joined(text: str) -> bool:
+    """True if the words hold an "and", so what is before it belongs to something else."""
+    return any(t in CONJUNCTIONS for t in _tokens(text))
+
+
 def has_number(text: str) -> bool:
     """True if the text states an amount: any digit, or a number word followed by a unit."""
     if any(c.isnumeric() for c in text):
@@ -205,6 +216,22 @@ def has_number(text: str) -> bool:
             if rest and rest[0] in UNITS:
                 return True
     return False
+
+
+def figures(text: str, *, spoken: bool = False) -> set[Fraction]:
+    """The numbers a text states. In writing, "one" and "a half" only count in front of a unit; in speech every one does."""
+    toks, i, out = _tokens(text), 0, set()
+    while i < len(toks):
+        got = _number(toks, i)
+        if got is None:
+            i += 1
+            continue
+        value, j = got
+        rest = [t for t in toks[j:j + 4] if t not in JOINERS and t not in SIZES]
+        if spoken or toks[i][0].isdigit() or rest and rest[0] in UNITS:
+            out.add(value)
+        i = j
+    return out
 
 
 def is_number(word: str) -> bool:
@@ -273,7 +300,7 @@ def _plain(value: float, unit: str) -> str:
     return f"{value:g}"
 
 
-PLURALS = {"cup": "cups", "pinch": "pinches", "packet": "packets"}
+PLURALS = {"cup": "cups", "pinch": "pinches", "packet": "packets", "spoon": "spoons", "katori": "katoris", "glass": "glasses", "handful": "handfuls"}
 
 
 def show(q: Quantity) -> str:

@@ -1,8 +1,12 @@
 """Search frames by meaning. Exact search: 1,200 vectors fit in memory and need no service."""
+import logging
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 
 import numpy as np
 
+log = logging.getLogger(__name__)
 EVERY_S = 1.0
 
 
@@ -36,3 +40,21 @@ class FrameIndex:
     def load(cls, data: bytes) -> "FrameIndex":
         with np.load(BytesIO(data), allow_pickle=False) as z:
             return cls(z["times"].tolist(), z["vectors"])
+
+
+def index_times(last_frame: float) -> list[float]:
+    return [k * EVERY_S for k in range(int(last_frame / EVERY_S) + 1)]
+
+
+def build_index(frame: Callable[[float], bytes], times: list[float], models) -> FrameIndex:
+    """A missing vector only makes search weaker, so failures are skipped."""
+    def one(t):
+        try:
+            return t, models.embed(image=frame(t))
+        except Exception as exc:
+            log.warning("frame not indexed: %s", type(exc).__name__)
+            return t, None
+
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        rows = [(t, v) for t, v in pool.map(one, times) if v is not None]
+    return FrameIndex([t for t, _ in rows], [v for _, v in rows])

@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from ..contracts import Quantity, Recipe
 from ..agents import coach as pan
 from ..engine import assistant, corrections, story
-from ..engine.contracts import Correction, Timeline
+from ..engine.contracts import SCHEMA_VERSION, Correction, Timeline
 from ..engine.index import FrameIndex
 from ..engine.llm import Models
 from ..engine.view import TimelineView
@@ -151,7 +151,7 @@ def process(item: dict, sub: str, recipe_id: str, store: RecipeStore, s3, bucket
         attempt = item["attempt"]
     else:
         # A finished recipe is only read again if an older engine made it. Anything else would pay twice.
-        again = item["status"] == "READY" and timeline_of(item, sub, recipe_id, s3, bucket) is None
+        again = item["status"] == "READY" and older(timeline_of(item, sub, recipe_id, s3, bucket))
         if item["status"] not in ("CREATED", "FAILED") and not again:
             raise Conflict
         if not exists(s3, bucket, f"raw/{sub}/{recipe_id}/source"):
@@ -208,8 +208,14 @@ def details(item: dict, sub: str, recipe_id: str, s3, bucket: str) -> dict:
 
 EXPIRED = "The recording is no longer kept, so this recipe can be read but not changed."
 OLDER = "An earlier version of Andaaz Se read this video. Read it again to see amounts, moments and corrections."
+IMPROVED = "Andaaz Se reads videos better now. You can have this one read again. Answers and changes you gave start over."
 MAX_EDITS = 300
 LINK_S = 900
+
+
+def older(tl: Timeline | None) -> bool:
+    """Made by an earlier version of the engine."""
+    return tl is None or tl.schema_version < SCHEMA_VERSION
 
 
 def timeline_of(item: dict, sub: str, recipe_id: str, s3, bucket: str) -> Timeline | None:
@@ -234,8 +240,7 @@ def how_it_was_made(item: dict, sub: str, recipe_id: str, s3, bucket: str) -> di
 
     prefix = f"work/{sub}/{recipe_id}"
     read = opener(s3, bucket, prefix)
-    if saved := read("making.json"):
-        made = json.loads(saved)
+    if (made := json.loads(read("making.json") or b"{}")).get("version") == making.VERSION:
         made["image"] = s3.generate_presigned_url(
             "get_object", Params={"Bucket": bucket, "Key": f"{prefix}/making.jpg"}, ExpiresIn=LINK_S)
         return made
@@ -274,6 +279,8 @@ def tell(item: dict, tl: Timeline | None, sub: str, recipe_id: str, store: Recip
         times = {t for a in made.additions for t in a.frames} | {w.frame for w in made.waiting} | {s.frame for s in made.steps if s.frame is not None}
         made.media = story.Media(video=sign("proxy.mp4"), expires_in=LINK_S, frames={
             f"{t:g}": sign(f"frames/{frame_name(min(round(t * 2) / 2, last))}") for t in sorted(times)})
+        if older(tl) and exists(s3, bucket, f"raw/{sub}/{recipe_id}/source"):
+            made.reread, made.notes = True, [IMPROVED]
     made.version = int(item["version"])
     return made.model_dump(mode="json")
 

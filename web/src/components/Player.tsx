@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent, Ref } from "react";
 import { asUsed } from "../lib/pantry";
-import { amountOf, captionsAt, filmStep, lineAt, nextPour, pours, previousPour, stepAt, timecode } from "../lib/story";
+import { called, captionsAt, filmStep, lineAt, nextPour, pours, previousPour, stepAt, timecode } from "../lib/story";
 import type { Addition, Cut, Story } from "../lib/story";
 import { Bowl } from "./Bowl";
 import { Filmstrip } from "./Filmstrip";
@@ -238,7 +238,7 @@ export function Player({ ref, story, onExpired, onOpen, onScene, onRetime, lit, 
         <div className="overlay">
           {showing.map((a) => (
             <span key={a.id} className="going-in"><Bowl name={asUsed(story, a)} amount={a.amount} size={54} pour />
-              {a.amount ? `${amountOf(a, scale)} ${a.name}` : `${a.name}: amount not known`}</span>
+              {a.amount ? called(a, scale) : `${a.name}: amount not known`}</span>
           ))}
         </div>
         {!mini && source && !playing && t < 0.1 && (

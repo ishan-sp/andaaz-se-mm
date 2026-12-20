@@ -21,15 +21,21 @@ def made_by(**world):
 
 def test_a_run_keeps_its_calls_frames_and_scores():
     tl, made, picture = made_by()
-    assert made["recorded"] and {c["for"] for c in made["calls"]} >= {"speech", "sweep", "closeup", "steps"}
+    assert made["recorded"] and {c["for"] for c in made["calls"]} >= {"scan", "reading", "steps"}
     assert all(c["answer"] and c["stage"] and "cost" in c for c in made["calls"])
-    won = [p for p in made["pairs"] if p["won"]]
-    assert won and all(p["score"] == pytest.approx(p["name"] * p["time"] * p["sure"], abs=2e-3) for p in made["pairs"])
+    assert {tuple(p["by"]) for p in made["pairs"]} == {("reading", "scan")} and [c["waiting"] for c in made["closer"]] == [["sugar"]]
     assert next(a for a in made["amounts"] if a["name"] == "ghee")["kept"] == "1–2 tbsp"
     board = made["frames"]
     with Image.open(BytesIO(picture)) as im:
         assert im.size == (board["width"] * 16, board["height"] * -(-len(board["times"]) // 16))
     assert set(made["stages"]) == {"speech", "vision", "resolve", "measure", "compose"}
+
+
+def test_a_closer_look_shows_what_it_was_for_and_what_it_found():
+    tiles = {"tiles": [{"t": 13.0, "held": "cup", "action": "tips_in"}, {"t": 13.5, "held": "cup", "action": "tips_in"}]}
+    _, ctx, s3 = run(FakeModels(**GOOD | {"tiles": lambda *a: tiles}), words=WORDS)
+    [look] = json.loads(s3.files[f"{ctx.files.base}/making.json"])["closer"]
+    assert look["waiting"] == ["sugar"] and look["found"] == [{"name": "sugar", "start": 13.0, "end": 13.5}]
 
 
 def test_failing_to_keep_it_never_costs_the_recipe(monkeypatch):

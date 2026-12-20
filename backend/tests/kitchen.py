@@ -6,7 +6,7 @@ from io import BytesIO
 from botocore.exceptions import ClientError
 from PIL import Image
 
-from andaaz.engine.contracts import Finding, RawAmount, RawLines, RawRecipe, RawSheet, RawSpeech
+from andaaz.engine.contracts import RawAmount, RawLines, RawPours, RawReading, RawRecipe, RawTiles
 from andaaz.engine.llm import Budget
 
 SUB, RID = "u-1", "r-1"
@@ -34,8 +34,8 @@ class MemoryS3:
 class FakeModels:
     """Answers by schema. A handler gets the prompt and tools, and may raise."""
 
-    def __init__(self, speech=None, sheet=None, finding=None, amount=None, recipe=None, hers=None):
-        self.handlers = {RawSpeech: speech, RawSheet: sheet, Finding: finding, RawAmount: amount, RawRecipe: recipe,
+    def __init__(self, reading=None, pours=None, tiles=None, amount=None, recipe=None, hers=None):
+        self.handlers = {RawReading: reading, RawPours: pours, RawTiles: tiles, RawAmount: amount, RawRecipe: recipe,
                          RawLines: hers}
         self.asked, self.calls, self.lock, self.budget = [], [], threading.Lock(), None
 
@@ -43,7 +43,7 @@ class FakeModels:
         self.budget, self.calls = Budget(cap), []
         return self
 
-    def ask(self, role, system, prompt, schema, *, tools=(), max_tokens=0, about=None):
+    def ask(self, role, system, prompt, schema, *, tools=(), max_tokens=0, about=None, reads=0):
         with self.lock:
             self.asked.append(schema.__name__)
         handler = self.handlers[schema]

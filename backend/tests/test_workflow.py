@@ -90,7 +90,7 @@ def test_publish_stores_the_recipe_the_api_reads(table, done):
     event, files = done
     workflow.publish(event, table, files)
     stored = item(table)
-    assert stored["status"] == "READY" and stored["version"] == 0 and "startPending" not in stored
+    assert stored["status"] == "READY" and stored["version"] == 1 and "startPending" not in stored and "edits" not in stored
     recipe = Recipe.model_validate_json(stored["recipe"])
     assert recipe.steps[0].instruction == "Add ghee." and recipe.ingredients[0].cue_id == "i1"
 

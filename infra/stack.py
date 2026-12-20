@@ -145,13 +145,14 @@ class AndaazStack(Stack):
                       environment={"FAST_MODEL": FAST_MODEL, "VISION_MODEL": VISION_MODEL, "STAGE": stage})
             bucket.grant_read(fn, "work/*")
             bucket.grant_put(fn, "work/*")
-            fn.add_to_role_policy(iam.PolicyStatement(
-                actions=["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"], resources=models))
+            if models:
+                fn.add_to_role_policy(iam.PolicyStatement(
+                    actions=["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"], resources=models))
             return fn
 
-        annotate = engine("Annotate", "speech", fast)
+        annotate = engine("Annotate", "speech", [])  # plain code
         observe = engine("Observe", "vision", fast + embed, memory=1769, minutes=15)
-        resolve = engine("Resolve", "resolve", sonnet + embed)
+        resolve = engine("Resolve", "resolve", sonnet, minutes=15)
         measure = engine("Measure", "measure", sonnet)
         compose = engine("Compose", "compose", sonnet)
         for fn in (resolve, measure, compose):

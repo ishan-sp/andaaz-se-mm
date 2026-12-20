@@ -18,9 +18,13 @@ ALIASES = {alias: name for name, aliases in {
     "almond": "badam", "raisin": "kishmish", "saffron": "kesar", "pistachio": "pista", "jaggery": "gud gur",
     "turmeric": "haldi", "cumin": "jeera zeera", "coriander": "dhania", "onion": "pyaz pyaaz", "tomato": "tamatar",
     "chilli": "chili mirch", "ginger": "adrak", "garlic": "lahsun", "oil": "tel", "yogurt": "dahi curd yoghurt",
+    "curry leaf": "karipatta kadipatta", "poha": "avalakki", "coconut": "nariyal",
+    "peanut": "moongphali mungfali groundnut", "mustard seed": "rai", "cucumber": "kheera kakdi", "lemon juice": "nimbu",
     "flour": "atta maida", "semolina": "suji sooji rava", "rice": "chawal",
 }.items() for alias in ([aliases] if name == "ghee" else aliases.split())} | {
     # Two English names for one food. Different foods stay apart: milk powder is not milk.
+    "curry leave": "curry leaf", "green chili": "green chilli", "red chili": "red chilli", "curry leaves": "curry leaf",
+    "flattened rice": "poha", "beaten rice": "poha", "cumin seed": "cumin", "mustard": "mustard seed",
     "cashew nut": "cashew", "desi ghee": "ghee", "full fat milk": "milk", "full cream milk": "milk", "whole milk": "milk",
     "green cardamom": "cardamom", "cardamom pod": "cardamom", "green cardamom pod": "cardamom", "cardamon": "cardamom", "saffron strand": "saffron",
     "saffron thread": "saffron", "almond flake": "almond", "golden raisin": "raisin", "carrot shred": "carrot",
@@ -53,6 +57,8 @@ def canonical(name: str | None) -> str | None:
 def _plain(name: str) -> str | None:
     words = [w for w in re.findall(r"[^\W\d_]+", name) if w not in DESCRIPTORS]
     text = " ".join(words)
+    if text == "orange":  # the only fruit that is also a colour
+        return text
     if text in {"", "unknown", "unclear", "something", "ingredient", "none", "null"} or {w.removesuffix("s") for w in words} <= LOOK_ONLY:
         return None
     for candidate in (text, text.removesuffix("s"), text.removesuffix("es")):
@@ -60,6 +66,8 @@ def _plain(name: str) -> str | None:
             return ALIASES[candidate]
         if candidate in LOOKS or candidate in ALIASES.values():
             return candidate
+    if text.endswith(" leaves"):
+        return text.removesuffix("leaves") + "leaf"
     return text[:-1] if text.endswith("s") and not text.endswith("ss") and len(text) > 3 else text
 
 
@@ -98,6 +106,8 @@ def time_prior(tense: str, d: float) -> float:
 
 
 def score(mention: Mention, event: Event) -> float:
+    if event.mention_id:  # the reading saw the words and the pictures together, so this link is not a guess
+        return 1.0 if event.mention_id == mention.id else 0.0
     same = identity(mention, event)
     prior = time_prior(mention.tense, gap(mention, event))
     if same >= 0.8:  # the model may tag the tense wrongly; a sure name still deserves a (marked) look
@@ -107,7 +117,9 @@ def score(mention: Mention, event: Event) -> float:
 
 def _assign(mentions: list[Mention], events: list[Event]) -> dict[str, str]:
     """Stable matching. An event holds several mentions only if they name the same ingredient."""
-    table = {m.id: sorted(((score(m, e), e.id) for e in events), key=lambda x: (-x[0], x[1])) for m in mentions}
+    linked = {e.mention_id for e in events}
+    table = {m.id: sorted(((score(m, e), e.id) for e in events if m.id not in linked or e.mention_id == m.id),
+                          key=lambda x: (-x[0], x[1])) for m in mentions}
     by_id = {m.id: m for m in mentions}
     held: dict[str, list[tuple[float, str]]] = {}
     queue = [m.id for m in mentions]
@@ -178,7 +190,7 @@ def corrected(mentions: list[Mention]) -> tuple[list[Mention], dict[str, str]]:
 
 
 def _polarity(mentions: list[Mention]) -> str:
-    kinds = {m.polarity for m in mentions}
+    kinds = {m.polarity for m in mentions if not m.advised}
     return "optional" if kinds == {"optional"} else "added"
 
 
@@ -187,7 +199,11 @@ def reconcile(mentions: list[Mention], events: list[Event]) -> list[Item]:
     said = [m for m in mentions if m.kind == "ingredient" and m.polarity != "not_added"]
     denied = [m for m in mentions if m.kind == "ingredient" and m.polarity == "not_added"]
     adds = sorted((e for e in events if e.kind == "add"), key=lambda e: (e.start, e.id))
-    chosen = _assign(said, adds)
+    linked = {m.id: e.id for e in adds for m in said if e.mention_id == m.id}
+    # Words she took back belong to the moment of the food she meant, and to no other.
+    follows = {m.id: linked[o.id] for m in said if m.id in slips and m.id not in linked for o in said
+               if o.id in linked and canonical(o.ingredient) == canonical(m.ingredient)}
+    chosen = _assign([m for m in said if m.id not in follows], adds) | follows
     by_event = {e.id: [m for m in said if chosen.get(m.id) == e.id] for e in adds}
     items: list[Item] = []
 
@@ -197,6 +213,8 @@ def reconcile(mentions: list[Mention], events: list[Event]) -> list[Item]:
         rivals = []
         for m in ms:
             own = score(m, e)
+            if e.mention_id:
+                continue
             rivals += [o.id for o in adds if o.id != e.id and score(m, o) >= ACCEPT and own - score(m, o) < MARGIN]
             # Accepted only because the name fits: the timing disagrees, so say so.
             if time_prior(m.tense, gap(m, e)) < 0.1:
@@ -243,6 +261,9 @@ def reconcile(mentions: list[Mention], events: list[Event]) -> list[Item]:
 
     by_id = {m.id: m for m in mentions}
     for i in items:
+        i.advised = bool(i.mention_ids) and all(by_id[m].advised for m in i.mention_ids)
+        if i.advised:
+            i.polarity = "added"
         said_so = [by_id[m] for m in i.mention_ids if by_id[m].heard and by_id[m].heard == i.quantity]
         if said_so and all(m.unclear for m in said_so):
             i.doubt = "unclear"

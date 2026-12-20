@@ -12,7 +12,7 @@ import { Sheet } from "../components/MomentSheet";
 import { Reel } from "../components/Reel";
 import { ViewSwitch } from "../components/ViewSwitch";
 import { getMaking, isSample } from "../lib/api";
-import { clock, count, dollars, outcome, spent, took } from "../lib/making";
+import { clock, count, dollars, hitsOf, outcome, spent, took } from "../lib/making";
 import type { Call, Making } from "../lib/making";
 import { timecode } from "../lib/story";
 import type { Story } from "../lib/story";
@@ -32,24 +32,23 @@ const of = (made: Making, ...names: string[]) => made.calls.filter((c) => names.
 const CHAPTERS: Chapter[] = [
   { id: "apart", name: "Take it apart", by: "ffmpeg on Lambda", View: Apart,
     tell: (m) => `${timecode(m.duration)} of cooking becomes ${count(Math.floor(m.duration * 2), "picture")}, its sound, and a measure of how much each moment changed.` },
-  { id: "listen", name: "Listen", by: "Transcribe, Claude Haiku", View: Listen, tall: (_, phone) => (phone ? 720 : 0), calls: ["speech"], has: (m) => m.words.length > 0,
+  { id: "listen", name: "Listen", by: "Transcribe", View: Listen, tall: (_, phone) => (phone ? 720 : 0), has: (m) => m.words.length > 0,
     tell: (m) => `She said ${count(m.word_count, "word")}. ${m.mentions.length} places matter for the recipe. Amounts are read from her words by code, so a wrong guess by the model is dropped.` },
-  { id: "watch", name: "Watch", by: "Claude Haiku", View: Watch, calls: ["sweep", "closeup"],
+  { id: "watch", name: "Watch", by: "Claude Haiku", View: Watch, calls: ["scan"],
     tell: (m) => {
-      const adds = m.events.filter((e) => e.kind === "add").length;
-      return m.recorded ? `${count(of(m, "sweep").length, "sheet")} of nine frames cover the whole video. Wherever something seemed to happen, ${count(of(m, "closeup").length, "closer look")} followed. ${count(adds, "time")} something went in.`
-        : `Nine frames at a time, the model watched the whole video. ${count(adds, "time")} something went in.`;
+      const seen = of(m, "scan").flatMap(hitsOf).length;
+      return `The whole video, two frames a second, for a watcher who is told nothing: not the dish, not her words. So it can’t see what it expects to see.${m.recorded ? ` It saw something land ${count(seen, "time")}.` : ""}`;
     } },
   { id: "remember", name: "Remember", by: "Titan embeddings", View: Remember, has: (m) => m.map.length > 0,
-    tell: (m) => `${count(m.map.length, "frame")} became lists of 384 numbers, so the video can be searched by meaning. Here they float in three dimensions, neighbours by likeness.` },
-  { id: "match", name: "Match", by: "plain code, no model", View: Match, tall: matchHeight, has: (m) => m.pairs.length > 0,
+    tell: (m) => `${count(m.map.length, "frame")} became lists of 384 numbers, so the ask box can search the video by meaning. Here they float in three dimensions, neighbours by likeness.` },
+  { id: "match", name: "Match", by: "Claude Sonnet, checked by code", View: Match, calls: ["reading"], tall: matchHeight, has: (m) => m.pairs.length > 0,
     tell: (m) => {
       const sides = { matched: 0, silent: 0, unseen: 0 };
       for (const i of m.items) sides[i.group] += 1;
-      return `Her words and her hands are rarely in step. Each pair gets a score, and the best fit wins: ${[`${sides.matched} matched`, sides.silent && `${sides.silent} seen but never said`, sides.unseen && `${sides.unseen} said but not seen`].filter(Boolean).join(", ")}.`;
+      return `Her words and her hands are rarely in step. One reader gets both, and the watcher’s list. Code checks that they agree: ${[`${sides.matched} matched`, sides.silent && `${sides.silent} seen but never said`, sides.unseen && `${sides.unseen} said but not seen`].filter(Boolean).join(", ")}.`;
     } },
-  { id: "again", name: "Look again", by: "an agent, Claude Sonnet", View: Again, calls: ["case"], has: (m) => m.cases.some((c) => c.tools.length > 0),
-    tell: (m) => `${count(m.cases.length, "case")} the rules couldn’t settle went to an agent. It picks its own tools, five uses at most, and may answer that it can’t tell.` },
+  { id: "again", name: "Look again", by: "Claude Sonnet", View: Again, calls: ["close"], has: (m) => m.closer.length > 0,
+    tell: (m) => `${count(m.closer.length, "stretch", "stretches")} had a food nobody could place. Each was looked at again, tile by tile, and only between the foods before and after it.` },
   { id: "measure", name: "Measure", by: "Claude Sonnet, checked by code", View: Measure, calls: ["amount"], has: (m) => m.amounts.length > 0,
     tell: (m) => `She didn’t say these amounts, so they were judged against things of known size. Code accepted ${m.amounts.filter((a) => a.kept).length} of ${m.amounts.length}. The rest are left open, not guessed.` },
   { id: "write", name: "Write and check", by: "Claude Sonnet, checked by code", View: Write, calls: ["steps", "help", "hers"], tall: writeHeight, has: (m) => m.steps.length > 0,
@@ -189,13 +188,13 @@ function Clip({ src, start, end, label, onClose }: { src: string; start: number;
 }
 
 const WHY: Record<string, string> = {
-  speech: "Read her words", sweep: "First look", closeup: "Closer look", case: "Settle a question", counter: "What was laid out",
+  scan: "Watch for pours", reading: "Read words and pictures together", close: "Look again",
   amount: "Judge an amount", steps: "Write the steps", help: "General kitchen help", hers: "Her questions, in her language",
 };
 
 function Answers({ calls, made }: { calls: Call[]; made: Making }) {
   const [most, setMost] = useState(30);
-  const about = (c: Call) => c.for === "case" ? made.cases.find((x) => x.call === c.id)?.question
+  const about = (c: Call) => c.for === "close" ? made.closer.find((x) => x.call === c.id)?.waiting.join(", ")
     : c.for === "amount" ? made.amounts.find((x) => x.call === c.id)?.name
       : c.times?.length ? `${timecode(c.times[0])} to ${timecode(c.times[c.times.length - 1])}` : undefined;
   return (

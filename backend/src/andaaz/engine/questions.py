@@ -24,9 +24,11 @@ def build(items: list[Item], events: list[Event], laid: list[Laid] = ()) -> list
             continue
         if not item.name:
             if item.event_ids or item.mention_ids:
-                ask(item, "what_was_this", 3.0, "What did she add here?", options=waiting)
+                much = f"{show(kitchen(item.quantity))} of something" if item.quantity.source != "unknown" else ""
+                ask(item, "what_was_this", 3.0, f"She adds {much} here, but its name can't be heard. What is it?" if much
+                    else "What did she add here?", options=waiting)
             continue
-        if item.polarity == "not_added":
+        if item.polarity == "not_added" or item.advised:
             continue
         unsure = item.group == "silent" and item.confidence < 0.75
         if not item.certain and (unsure or item.conflict == "She also said not to add this."):

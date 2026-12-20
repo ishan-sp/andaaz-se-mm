@@ -172,7 +172,7 @@ test("a recipe from an older version still plays, and can be read again", async 
   await expect(page.getByRole("button", { name: "Read it again" })).toBeVisible();
   await page.getByRole("link", { name: "Start cooking" }).first().click();
   await expect(page.getByText("Step 1 of 5")).toBeVisible();
-  await expect(page.locator(".guide-video video")).toBeVisible();
+  await expect(page.locator(".guide-video video.front")).toBeVisible();
 });
 
 /** Pretends to be the API at the edge of the browser, so errors can be staged. */
@@ -265,9 +265,9 @@ test("a switch shows how the recipe was made, with the model's answers one tap a
     await expect(page.getByRole("heading", { name: part })).toBeVisible();
   }
   await page.getByRole("button", { name: "Look again", exact: true }).click();
-  await page.getByRole("button", { name: "See all 4 answers" }).click();
+  await page.getByRole("button", { name: "See all 2 answers" }).click();
   await page.locator(".raw summary").last().click();
-  await expect(page.getByText("search_frames(")).toBeVisible();
+  await expect(page.locator("details[open] pre")).toContainText("empty hand");
   await page.keyboard.press("Escape");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole("link", { name: "Recipe", exact: true }).click();
