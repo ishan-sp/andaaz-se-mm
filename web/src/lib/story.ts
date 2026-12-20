@@ -265,7 +265,7 @@ function pretty(value: number, unit: string) {
 export function showAmount({ low, high, unit }: Amount, scale = 1) {
   const a = pretty(low * scale, unit);
   const b = pretty(high * scale, unit);
-  return `${a === b ? a : `${a}–${b}`} ${high * scale > 1 ? plurals[unit] ?? unit : unit}`;
+  return `${a === b ? a : `${a}–${b}`} ${high * scale > 1 ? plurals[unit] ?? unit : unit === "pieces" ? "piece" : unit}`;
 }
 
 /** An estimate always says "about". */
@@ -290,7 +290,7 @@ export function called(addition: Addition, scale = 1) {
   if (!amount) return name;
   const pieces = amount.unit === "pieces";
   const many = pieces ? amount.high * scale > 1 : counted.has(name.split(" ").at(-1)!);
-  return `${amountOf(addition, scale).replace(/ pieces$/, "")} ${many ? several(name) : name}`;
+  return `${amountOf(addition, scale).replace(/ pieces?$/, "")} ${many ? several(name) : name}`;
 }
 
 /** A step's instruction for this many servings. */

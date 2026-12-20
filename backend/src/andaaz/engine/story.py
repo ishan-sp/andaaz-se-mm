@@ -236,6 +236,10 @@ def _amount(q: Quantity | None) -> Amount | None:
 def total(quantities: list[Quantity]) -> Total:
     """Adds what can honestly be added. 2 tbsp and 1 cup stay side by side."""
     known: dict[str, list[float]] = {}
+    unknown = sum(q.source == "unknown" for q in quantities)
+    once = [a for a in map(_amount, quantities) if a]
+    if len(once) == 1:  # the same words as in its step
+        return Total(amounts=once, unknown=unknown)
     for q in quantities:
         if q.source == "unknown":
             continue
@@ -250,7 +254,7 @@ def total(quantities: list[Quantity]) -> Total:
         family = next((f for f in FAMILIES if small in f), {small: 1})
         unit = max((u for u, size in family.items() if low >= size), key=family.get, default=small)
         amounts.append(Amount(low=round(low / family[unit], 3), high=round(high / family[unit], 3), unit=unit))
-    return Total(amounts=amounts, unknown=sum(q.source == "unknown" for q in quantities))
+    return Total(amounts=amounts, unknown=unknown)
 
 
 def _lines(tl: Timeline) -> list[Line]:

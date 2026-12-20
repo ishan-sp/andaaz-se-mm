@@ -55,6 +55,8 @@ def test_one_litre_poured_in_two_parts():
 def test_totals_add_only_what_can_be_added():
     t = story.total([q(2, "tbsp"), q(3, "tsp"), q(1, "cup"), Quantity(source="unknown")])
     assert [(a.low, a.unit) for a in t.amounts] == [(3, "tbsp"), (1, "cup")] and t.unknown == 1
+    alone = Quantity(source="seen", low=0.75, high=1, unit="tbsp")  # one helping reads the same in the list and in its step
+    assert story.total([alone]).amounts[0].model_dump() == {"low": 0.75, "high": 1, "unit": "tbsp"}
     assert story.total([q(600, "g"), q(0.5, "kg")]).amounts[0].model_dump() == {"low": 1.1, "high": 1.1, "unit": "kg"}
 
 
