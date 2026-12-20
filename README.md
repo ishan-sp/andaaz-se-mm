@@ -66,6 +66,27 @@ comparison. It places your pan along hers, says how it differs and shows the mom
 
 **AWS services:** The React/TypeScript frontend is hosted on AWS Amplify Hosting. Amazon Cognito handles sign-in, and Amazon API Gateway protects the recipe API. Videos upload directly to private Amazon S3 using presigned links. AWS Step Functions orchestrates AWS Lambda functions that prepare video with ffmpeg, run Amazon Transcribe for timestamped speech, and call Claude Haiku and Sonnet through Amazon Bedrock to analyze frames and interpret cooking steps. Code checks the model’s output against the evidence before publishing. Amazon DynamoDB stores recipes and edits, and Amazon CloudWatch monitors workflow failures.
 
+## How well it works
+
+A recipe you can't trust is worse than no recipe. So we ran the full pipeline three times on the same 3 min 48 s Cucumber poha
+video, in Hindi, and scored every run against notes we wrote by hand.
+
+| | Result |
+|---|---|
+| Ingredients: every food that went in was found, and none was made up | **100%** in all 3 runs |
+| Amounts: what she said out loud is what the recipe says | **100%** in all 3 runs |
+| Steps: each food is in the step where it really went in | **100%** in all 3 runs |
+| Hard cases: she forgets a food, says it early, gives two amounts, or a model makes one up | **24 of 24** handled |
+| All 18 checks on a run, strict ones included | **12, 14 and 17** passed |
+| Average model cost and time for the video, without transcription | **$0.50**, under 2 minutes |
+
+**What it gets right every time is what she cooked and how much she said. What still slips is timing:** the exact second of some
+pours, and cuts inside long sentences. That is why every amount and step links back to her video, and anything can be corrected.
+
+**How far to trust these numbers.** This is one video, and we built the engine while looking at it. The hard cases use scripted model
+answers, so they test our code and not the models. Amounts estimated from the picture were not checked against a scale.
+The scores are in [`evals/runs/poha.json`](evals/runs/poha.json). Rerun them, and the hard cases, for free with `python evals/suite.py`.
+
 ## Measured offline
 
 `python evals/bench.py` is free and runs in seconds. It reads spoken amounts in ten languages and plays 15 scripted kitchens
@@ -77,30 +98,6 @@ through the real code, with scripted model answers. So it measures our code, not
 | Amounts right in the kitchens | 8 of 17 (14 kitchens) | 17 of 19 (15 kitchens) |
 | Wrong amounts shown as certain | 4 | 0 (the other 2 become questions) |
 
-## Measured smoke run, on an earlier engine
-
-One run of the deployed workflow on a 28-second [gajar ka halwa excerpt by Farheen cooking 4u][smoke-video]
-(YouTube Creative Commons Attribution; trimmed from 0:58–1:26), against labels made by hand before the engine ran:
-
-| | Result |
-|---|---|
-| Time, start to finish | **68 seconds** |
-| Model cost | **$0.16** |
-| Ingredient additions found and named | **2/2** |
-| Ingredients that were not there | **1** (an emptied white bowl was read as milk) |
-| Spoken times read exactly | **2/2** |
-| Amounts estimated from the video | carrot 3–4 cups; ghee left Unknown |
-
-A later run of engine 2.1 on this computer, on the same excerpt ($0.16, 43 seconds), found 2/2 additions and nothing that
-was not there. Its estimates were ghee 1–2 tbsp and carrot 0.75–1.25 kg. The carrot range moved a lot between runs, so
-treat estimates as rough.
-
-The false milk led to a stricter rule: an addition nobody mentions is now left out, and asked about, unless two models
-name it independently. That rule is covered by tests and has not yet been measured on a real run. Amount estimates
-have not been checked against weighed ingredients. This is one excerpt, not an accuracy benchmark. Run
-`python evals/run.py` to reproduce the score from the saved timeline.
-
-[smoke-video]: https://www.youtube.com/watch?v=_HfYwMJ8RAw
 [gongura-video]: https://www.youtube.com/watch?v=siIUIM5bpuQ
 
 ## Privacy and limits
